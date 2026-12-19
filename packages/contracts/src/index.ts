@@ -184,3 +184,29 @@ export const resolveApprovalGateRequestSchema = z.object({
 });
 
 export type CreateWorkflowRequest = z.infer<typeof createWorkflowRequestSchema>;
+
+export const createRepositoryBindingRequestSchema = z.object({
+  provider: z.literal("github"),
+  repositoryOwner: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_.-]+$/),
+  repositoryName: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_.-]+$/),
+  defaultBranch: z.string().trim().min(1).max(255),
+  activeBranch: z.string().trim().min(1).max(255),
+  accessMode: z.enum(["read", "write"]).default("read"),
+  credentialRef: z.string().trim().min(1).max(160).optional(),
+  protectedBranches: z.array(z.string().min(1).max(255)).max(50).default(["main", "master"]),
+  allowedBranchPrefixes: z.array(z.string().min(1).max(100)).max(50).default(["feature/"])
+});
+
+export const createRepositoryBranchRequestSchema = z.object({
+  branch: z.string().trim().min(1).max(255),
+  fromBranch: z.string().trim().min(1).max(255)
+});
+
+export const repositoryCommitRequestSchema = z.object({
+  branch: z.string().trim().min(1).max(255),
+  message: z.string().trim().min(1).max(500),
+  files: z.array(z.object({
+    path: z.string().min(1).max(512),
+    content: z.string().max(5 * 1024 * 1024)
+  })).min(1).max(100)
+});
