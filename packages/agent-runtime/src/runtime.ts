@@ -94,14 +94,20 @@ export class AgentRuntime {
         modelId: selection.model.id,
         systemInstruction: systemInstruction.text,
         input: conversation,
-        maxOutputTokens: selection.model.maxOutputTokens,
+        maxOutputTokens: request.modelSelection.outputTokens,
         temperature: request.temperature,
         responseFormat: "text"
       });
+      if (
+        !Number.isSafeInteger(response.inputTokens) || response.inputTokens < 0 ||
+        !Number.isSafeInteger(response.outputTokens) || response.outputTokens < 0
+      ) throw new Error("INVALID_PROVIDER_TOKEN_USAGE");
+      if (response.finishReason === "provider_error") throw new Error("MODEL_PROVIDER_EXECUTION_FAILED");
       inputTokens += response.inputTokens;
       outputTokens += response.outputTokens;
 
       const toolCalls = response.toolCalls ?? [];
+      if (toolCalls.length > 16) throw new Error("AGENT_TOOL_CALL_LIMIT_REACHED");
       if (toolCalls.length === 0) {
         if (response.finishReason === "tool_call") throw new Error("PROVIDER_RETURNED_EMPTY_TOOL_CALL");
         const finalOutput = redactSecrets(response.output);
