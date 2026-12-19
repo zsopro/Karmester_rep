@@ -270,7 +270,10 @@ export async function completeTask(
         eq(taskAttempts.attemptNumber, task.attemptCount)
       ));
 
-    await advanceAfterStageCompletion(db, task, task.leaseOwner);
+    const [run] = await db.select({ requestedBy: workflowRuns.requestedBy })
+      .from(workflowRuns).where(eq(workflowRuns.id, task.workflowRunId)).limit(1);
+    if (!run) return false;
+    await advanceAfterStageCompletion(db, task, run.requestedBy);
     return true;
   });
 }
