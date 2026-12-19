@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   verify:
-    name: Typecheck and build
+    name: Typecheck, tests and build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,6 +32,9 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
+
+      - name: Unit and contract tests
+        run: pnpm test
 
       - name: Build
         run: pnpm build
