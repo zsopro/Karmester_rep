@@ -480,6 +480,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
         title: parsed.data.title,
         status: "active"
       }).returning();
+      if (!conversation) return { error: "conversation_create_failed" as const };
 
       await db.insert(auditEvents).values({
         tenantId: auth.tenantId,
@@ -497,6 +498,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
     if ("error" in result && result.error === "source_missing") {
       return reply.code(400).send({ error: "source_not_in_project" });
     }
+    if ("error" in result) return reply.code(500).send({ error: result.error });
     return reply.code(201).send(result.conversation);
   });
 
