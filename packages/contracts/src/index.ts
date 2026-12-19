@@ -63,3 +63,9 @@ export const inviteMemberRequestSchema = z.object({
 });
 
 export type InviteMemberRequest = z.infer<typeof inviteMemberRequestSchema>;
+
+export const changeMemberRoleRequestSchema = z.object({
+  role: z.enum(["admin", "developer", "viewer"])
+});
+
+export type ChangeMemberRoleRequest = z.infer<typeof changeMemberRoleRequestSchema>;
