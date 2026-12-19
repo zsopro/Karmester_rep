@@ -1,0 +1,115 @@
+import {
+  buildContextPacket,
+  estimateModelCostMicros,
+  selectModel,
+  type ContextSegment,
+  type ModelProviderAdapter,
+  type ModelSelectionRequest,
+  type ProviderRegistry
+} from "@karmester/ai";
+import {
+  ToolRegistry,
+  type ToolExecutionContext,
+  type ToolExecutionPolicy
+} from "./tool-registry.js";
+
+export interface AgentRuntimeRequest {
+  providerRegistry: ProviderRegistry;
+  toolRegistry: ToolRegistry;
+  contextSegments: readonly ContextSegment[];
+  contextBudgetTokens: number;
+  systemInstruction: string;
+  taskInstruction: string;
+  modelSelection: Omit<ModelSelectionRequest, "inputTokens">;
+  toolContext: ToolExecutionContext;
+  toolPolicy: ToolExecutionPolicy;
+  maxToolRounds?: number;
+  temperature?: number;
+}
+
+export interface AgentRuntimeResult {
+  output: string;
+  providerId: string;
+  modelId: string;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostMicros: number;
+  contextHash: string;
+  toolCallsExecuted: number;
+  finishReason: "completed" | "length";
+}
+
+/**
+ * Executes one agent turn sequence. Model-proposed tool calls are untrusted:
+ * every call is checked by ToolRegistry before any executor is invoked.
+ */
+export class AgentRuntime {
+  async run(request: AgentRuntimeRequest): Promise<AgentRuntimeResult> {
+    const context = buildContextPacket(request.contextSegments, {
+      maxTokens: request.contextBudgetTokens
+    });
+    const models = await request.providerRegistry.listModels();
+    const selection = selectModel(models, {
+      ...request.modelSelection,
+      inputTokens: context.estimatedTokens
+    });
+    const provider = request.providerRegistry.get(selection.model.provider);
+    const maxToolRounds = request.maxToolRounds ?? 6;
+    if (!Number.isSafeInteger(maxToolRounds) || maxToolRounds < 0 || maxToolRounds > 12) {
+      throw new Error("INVALID_AGENT_TOOL_ROUND_LIMIT");
+    }
+
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let toolCallsExecuted = 0;
+    let conversation = [
+      ...context.segments.map((segment) => `[${segment.kind}:${segment.id}]\n${segment.text}`),
+      `[task]\n${request.taskInstruction}`
+    ].join("\n\n");
+
+    for (let round = 0; round <= maxToolRounds; round += 1) {
+      const response = await provider.generate({
+        modelId: selection.model.id,
+        systemInstruction: request.systemInstruction,
+        input: conversation,
+        maxOutputTokens: selection.model.maxOutputTokens,
+        temperature: request.temperature,
+        responseFormat: "text"
+      });
+      inputTokens += response.inputTokens;
+      outputTokens += response.outputTokens;
+
+      const toolCalls = response.toolCalls ?? [];
+      if (toolCalls.length === 0) {
+        if (response.finishReason === "tool_call") throw new Error("PROVIDER_RETURNED_EMPTY_TOOL_CALL");
+        return {
+          output: response.output,
+          providerId: selection.model.provider,
+          modelId: selection.model.id,
+          inputTokens,
+          outputTokens,
+          estimatedCostMicros: estimateModelCostMicros(selection.model, inputTokens, outputTokens),
+          contextHash: context.contextHash,
+          toolCallsExecuted,
+          finishReason: response.finishReason === "length" ? "length" : "completed"
+        };
+      }
+
+      if (round === maxToolRounds) throw new Error("AGENT_TOOL_ROUND_LIMIT_REACHED");
+      for (const call of toolCalls) {
+        const toolOutput = await request.toolRegistry.execute(
+          call.name,
+          call.input,
+          request.toolContext,
+          request.toolPolicy
+        );
+        toolCallsExecuted += 1;
+        conversation += `\n\n[tool-call:${call.name}]\n${JSON.stringify(toolOutput)}`;
+      }
+    }
+
+    throw new Error("AGENT_RUNTIME_UNREACHABLE_STATE");
+  }
+}
+
+export type { ModelProviderAdapter };
