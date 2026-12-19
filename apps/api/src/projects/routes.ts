@@ -18,7 +18,9 @@ import {
   createKnowledgeItemRequestSchema,
   knowledgeDecisionRequestSchema,
   createSpecificationRequestSchema,
-  updateFocusStateRequestSchema
+  updateFocusStateRequestSchema,
+  createConversationRequestSchema,
+  updateConversationRequestSchema
 } from "@karmester/contracts";
 import { createAuthenticate, hasValidCsrf } from "../auth/guards.js";
 import { requirePermission } from "../auth/policy.js";
@@ -436,6 +438,114 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
     if (result === "not_draft") return reply.code(409).send({ error: "specification_not_draft" });
     return reply.code(204).send();
   });
+
+
+  app.post<{ Params: { projectId: string } }>("/:projectId/conversations", {
+    preHandler: [authenticate, requirePermission("project:write")]
+  }, async (request, reply) => {
+    const auth = request.auth;
+    if (!auth) return reply.code(401).send({ error: "unauthorized" });
+    if (!isUuid(request.params.projectId)) return reply.code(400).send({ error: "invalid_project_id" });
+    if (!hasValidCsrf(request, auth)) return csrfFailure(reply);
+
+    const parsed = createConversationRequestSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
+
+    const result = await options.database.withTenantScope(auth.tenantId, async (db) => {
+      const [project] = await db.select({ id: projects.id }).from(projects).where(
+        eq(projects.id, request.params.projectId)
+      ).limit(1);
+      if (!project) return { error: "project_missing" as const };
+
+      if (parsed.data.sourceId) {
+        const [source] = await db.select({ id: projectSources.id }).from(projectSources).where(and(
+          eq(projectSources.id, parsed.data.sourceId),
+          eq(projectSources.projectId, project.id)
+        )).limit(1);
+        if (!source) return { error: "source_missing" as const };
+      }
+
+      const [conversation] = await db.insert(conversations).values({
+        tenantId: auth.tenantId,
+        projectId: project.id,
+        sourceId: parsed.data.sourceId,
+        title: parsed.data.title,
+        status: "active"
+      }).returning();
+
+      await db.insert(auditEvents).values({
+        tenantId: auth.tenantId,
+        actorUserId: auth.userId,
+        action: "project.conversation.created",
+        targetType: "conversation",
+        targetId: conversation.id
+      });
+      return { conversation };
+    });
+
+    if ("error" in result && result.error === "project_missing") {
+      return reply.code(404).send({ error: "project_not_found" });
+    }
+    if ("error" in result && result.error === "source_missing") {
+      return reply.code(400).send({ error: "source_not_in_project" });
+    }
+    return reply.code(201).send(result.conversation);
+  });
+
+  app.get<{ Params: { projectId: string } }>("/:projectId/conversations", {
+    preHandler: [authenticate, requirePermission("project:read")]
+  }, async (request, reply) => {
+    const auth = request.auth;
+    if (!auth) return reply.code(401).send({ error: "unauthorized" });
+    if (!isUuid(request.params.projectId)) return reply.code(400).send({ error: "invalid_project_id" });
+
+    return options.database.withTenantScope(auth.tenantId, (db) =>
+      db.select().from(conversations).where(and(
+        eq(conversations.tenantId, auth.tenantId),
+        eq(conversations.projectId, request.params.projectId)
+      )).orderBy(desc(conversations.startedAt))
+    );
+  });
+
+  app.patch<{ Params: { projectId: string; conversationId: string } }>(
+    "/:projectId/conversations/:conversationId",
+    { preHandler: [authenticate, requirePermission("project:write")] },
+    async (request, reply) => {
+      const auth = request.auth;
+      if (!auth) return reply.code(401).send({ error: "unauthorized" });
+      if (!isUuid(request.params.projectId) || !isUuid(request.params.conversationId)) {
+        return reply.code(400).send({ error: "invalid_identifier" });
+      }
+      if (!hasValidCsrf(request, auth)) return csrfFailure(reply);
+
+      const parsed = updateConversationRequestSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
+
+      const result = await options.database.withTenantScope(auth.tenantId, async (db) => {
+        const [conversation] = await db.update(conversations).set({
+          status: parsed.data.status,
+          endedAt: parsed.data.status === "closed" ? new Date() : null
+        }).where(and(
+          eq(conversations.id, request.params.conversationId),
+          eq(conversations.projectId, request.params.projectId)
+        )).returning();
+
+        if (!conversation) return null;
+        await db.insert(auditEvents).values({
+          tenantId: auth.tenantId,
+          actorUserId: auth.userId,
+          action: "project.conversation.status_changed",
+          targetType: "conversation",
+          targetId: conversation.id,
+          metadata: { status: conversation.status }
+        });
+        return conversation;
+      });
+
+      if (!result) return reply.code(404).send({ error: "conversation_not_found" });
+      return result;
+    }
+  );
 
   app.get<{ Params: { projectId: string } }>("/:projectId/focus", {
     preHandler: [authenticate, requirePermission("project:read")]
