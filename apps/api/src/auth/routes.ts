@@ -24,10 +24,10 @@ import {
   changeMemberRoleRequestSchema
 } from "@karmester/contracts";
 import { hashPassword, verifyPassword } from "./password.js";
-import { createOpaqueToken, hashOpaqueToken } from "./token.js";
+import { createOpaqueToken, hashOpaqueToken, safeHashEqual } from "./token.js";
 import "./context.js";
 import { canAssignRole, canManageMember, requirePermission } from "./policy.js";
-import { createAuthenticate, hasValidCsrf, SESSION_COOKIE, CSRF_COOKIE } from "./guards.js";
+import { createAuthenticate, hasValidCsrf, clearSessionCookies, SESSION_COOKIE, CSRF_COOKIE } from "./guards.js";
 
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
