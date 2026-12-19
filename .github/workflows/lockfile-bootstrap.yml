@@ -1,4 +1,4 @@
-name: Bootstrap pnpm lockfile
+name: Refresh pnpm workspace lockfile
 
 on:
   push:
@@ -8,13 +8,17 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: karmester-lockfile-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   lockfile:
-    name: Generate the committed workspace lockfile
+    name: Keep the committed workspace lockfile in sync
     if: github.ref == 'refs/heads/sajat_1'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout the active development branch
+      - name: Checkout the latest active development branch
         uses: actions/checkout@v4
         with:
           ref: sajat_1
@@ -28,15 +32,17 @@ jobs:
       - name: Enable pnpm
         run: corepack enable
 
-      - name: Generate lockfile if missing
+      - name: Refresh workspace lockfile
         run: |
-          if [ -f pnpm-lock.yaml ]; then
-            echo "pnpm-lock.yaml already exists; no action required."
+          git fetch origin sajat_1
+          git checkout -B sajat_1 origin/sajat_1
+          pnpm install --lockfile-only --ignore-scripts
+          if git diff --quiet -- pnpm-lock.yaml; then
+            echo "Workspace lockfile is already current."
             exit 0
           fi
-          pnpm install --lockfile-only --ignore-scripts
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add pnpm-lock.yaml
-          git commit -m "build: add pnpm workspace lockfile"
+          git commit -m "build: refresh pnpm workspace lockfile"
           git push origin HEAD:sajat_1
