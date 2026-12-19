@@ -2,18 +2,22 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import type { DatabaseRuntime } from "@karmester/database";
-import type { GitHubRestRepositoryProvider } from "@karmester/repository";
+import { GitHubRestRepositoryProvider, type GitHubRestRepositoryProvider as GitHubProviderType } from "@karmester/repository";
+import type { CredentialBroker } from "./security/credential-broker.js";
 import { authRoutes } from "./auth/routes.js";
 import { projectRoutes } from "./projects/routes.js";
 import { workflowRoutes } from "./workflows/routes.js";
 import { repositoryRoutes } from "./repositories/routes.js";
+import { credentialRoutes } from "./security/credential-routes.js";
+import { BrokerBackedGitHubTokenResolver } from "./security/github-token-resolver.js";
 
 export interface CreateServerOptions {
   /** Database is injected so route tests can run without startup side effects. */
   database?: DatabaseRuntime;
   secureCookies?: boolean;
   /** Optional adapter; credentials are resolved by the external broker. */
-  repositoryProvider?: GitHubRestRepositoryProvider;
+  repositoryProvider?: GitHubProviderType;
+  credentialBroker?: CredentialBroker;
 }
 
 /**
@@ -41,6 +45,9 @@ export function createServer(options: CreateServerOptions = {}) {
 
   if (options.database) {
     const secureCookies = options.secureCookies ?? false;
+    const repositoryProvider = options.repositoryProvider ?? (options.credentialBroker
+      ? new GitHubRestRepositoryProvider(new BrokerBackedGitHubTokenResolver(options.credentialBroker))
+      : undefined);
     server.register(authRoutes, {
       prefix: "/auth",
       database: options.database,
@@ -60,7 +67,13 @@ export function createServer(options: CreateServerOptions = {}) {
       prefix: "/projects",
       database: options.database,
       secureCookies,
-      provider: options.repositoryProvider
+      provider: repositoryProvider
+    });
+    server.register(credentialRoutes, {
+      prefix: "/credentials",
+      database: options.database,
+      secureCookies,
+      broker: options.credentialBroker
     });
   }
 
