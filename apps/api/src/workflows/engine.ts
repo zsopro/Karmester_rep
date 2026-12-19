@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, lte } from "drizzle-orm";
 import {
   approvalGates,
   taskAttempts,
@@ -7,6 +7,7 @@ import {
   workflowRuns,
   workflowStages,
   workflowTasks,
+  type Database,
   type DatabaseRuntime
 } from "@karmester/database";
 import { retryDelayMs } from "@karmester/planning";
@@ -24,7 +25,7 @@ export interface ClaimedTask {
 const TERMINAL = ["completed", "failed", "cancelled", "skipped"] as const;
 
 async function enqueueReadyTask(
-  db: Parameters<Parameters<DatabaseRuntime["withTenantScope"]>[1]>[0],
+  db: Database,
   task: typeof workflowTasks.$inferSelect
 ): Promise<void> {
   const nextVersion = task.version + 1;
@@ -58,6 +59,7 @@ export async function claimNextTask(
       .where(and(
         eq(workflowTasks.tenantId, identity.tenantId),
         eq(workflowTasks.status, "ready"),
+        lte(workflowTasks.availableAt, new Date()),
         inArray(workflowRuns.status, ["queued", "running"]),
         inArray(workflowStages.status, ["ready", "running"])
       ))
@@ -122,7 +124,7 @@ export async function heartbeatTask(
 }
 
 async function releaseReadyTasks(
-  db: Parameters<Parameters<DatabaseRuntime["withTenantScope"]>[1]>[0],
+  db: Database,
   stageId: string
 ): Promise<string[]> {
   const candidates = await db.select().from(workflowTasks).where(and(
@@ -304,6 +306,7 @@ export async function failTask(
       const availableAt = new Date(now.getTime() + retryDelayMs(task.attemptCount));
       await db.update(workflowTasks).set({
         status: "ready",
+        availableAt,
         leaseOwner: null,
         leaseExpiresAt: null,
         updatedAt: now,
@@ -368,6 +371,7 @@ export async function recoverExpiredLeases(
         const version = task.version + 1;
         await db.update(workflowTasks).set({
           status: "ready",
+          availableAt: new Date(now.getTime() + retryDelayMs(task.attemptCount)),
           leaseOwner: null,
           leaseExpiresAt: null,
           updatedAt: now,
