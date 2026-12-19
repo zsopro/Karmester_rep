@@ -37,7 +37,7 @@ Az API külön terminálból:
 pnpm dev:api
 ```
 
-- Frontend: http://127.0.0.1:5173
+- Frontend: http://127.0.0.1:5173/Karmester_rep/
 - API liveness: http://127.0.0.1:3001/health/live
 
 ## Ellenőrzések
