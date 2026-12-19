@@ -13,7 +13,8 @@ export type Permission =
   | "repository:write"
   | "audit:read"
   | "billing:read"
-  | "billing:manage";
+  | "billing:manage"
+  | "specification:approve";
 
 /**
  * Server-owned role grants. The client never submits an authoritative role;
@@ -25,14 +26,14 @@ const ROLE_PERMISSIONS: Record<TenantRole, ReadonlySet<Permission>> = {
     "members:read", "members:invite", "members:manage",
     "project:read", "project:write",
     "repository:read", "repository:write",
-    "audit:read", "billing:read", "billing:manage"
+    "audit:read", "billing:read", "billing:manage", "specification:approve"
   ]),
   admin: new Set([
     "tenant:read", "tenant:manage",
     "members:read", "members:invite", "members:manage",
     "project:read", "project:write",
     "repository:read", "repository:write",
-    "audit:read", "billing:read"
+    "audit:read", "billing:read", "specification:approve"
   ]),
   developer: new Set([
     "tenant:read", "members:read",
