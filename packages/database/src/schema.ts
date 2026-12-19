@@ -80,6 +80,6 @@ export const auditEvents = pgTable("audit_events", {
   action: varchar("action", { length: 120 }).notNull(),
   targetType: varchar("target_type", { length: 80 }),
   targetId: varchar("target_id", { length: 160 }),
-  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({})
-  ,createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 });
