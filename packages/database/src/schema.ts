@@ -318,6 +318,10 @@ export const taskOutbox = pgTable("task_outbox", {
   idempotencyKey: varchar("idempotency_key", { length: 180 }).notNull(),
   payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
   status: outboxStatus("status").notNull().default("pending"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  availableAt: timestamp("available_at", { withTimezone: true }).defaultNow().notNull(),
+  leaseOwner: varchar("lease_owner", { length: 160 }),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   publishedAt: timestamp("published_at", { withTimezone: true })
 }, (t) => [
