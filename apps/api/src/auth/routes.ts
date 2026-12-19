@@ -9,7 +9,7 @@ import {
 } from "drizzle-orm";
 import type {
   FastifyPluginAsync,
-  FastifyRequest,
+  FastifyReply,
   preHandlerHookHandler
 } from "fastify";
 import {
@@ -61,9 +61,7 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 function setSessionCookies(
-  reply: Parameters<Parameters<FastifyPluginAsync<AuthPluginOptions>>[0]>[1] extends never
-    ? never
-    : import("fastify").FastifyReply,
+  reply: FastifyReply,
   sessionToken: string,
   csrfToken: string,
   secure: boolean
