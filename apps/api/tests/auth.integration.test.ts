@@ -93,6 +93,25 @@ describe.skipIf(!database || !app)("authentication and tenant membership lifecyc
     expect(ownerMembers.statusCode).toBe(200);
     expect(ownerMembers.json()).toHaveLength(2);
 
+    const changedRole = await app!.inject({
+      method: "PATCH",
+      url: `/auth/members/${invite.json().userId}/role`,
+      headers: {
+        cookie: ownerCookies,
+        "x-csrf-token": ownerSession.csrfToken
+      },
+      payload: { role: "viewer" }
+    });
+    expect(changedRole.statusCode).toBe(204);
+
+    const afterRoleChange = await app!.inject({
+      method: "GET",
+      url: "/auth/members",
+      headers: { cookie: ownerCookies }
+    });
+    expect(afterRoleChange.json().find((member: { email: string }) => member.email === memberEmail).role)
+      .toBe("viewer");
+
     const memberTenantLogin = await app!.inject({
       method: "POST",
       url: "/auth/login",
@@ -161,6 +180,23 @@ describe.skipIf(!database || !app)("authentication and tenant membership lifecyc
       headers: { cookie: ownerCookies }
     });
     expect(afterLogout.statusCode).toBe(401);
+
+    const removed = await app!.inject({
+      method: "DELETE",
+      url: `/auth/members/${invite.json().userId}`,
+      headers: {
+        cookie: ownerCookies,
+        "x-csrf-token": ownerSession.csrfToken
+      }
+    });
+    expect(removed.statusCode).toBe(204);
+
+    const revokedMemberSession = await app!.inject({
+      method: "GET",
+      url: "/auth/me",
+      headers: { cookie: memberOwnerCookies }
+    });
+    expect(revokedMemberSession.statusCode).toBe(401);
 
     const [persistedUser] = await database!.db
       .select()
