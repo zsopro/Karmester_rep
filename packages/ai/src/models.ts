@@ -54,6 +54,20 @@ export function selectModel(
   models: readonly ModelDescriptor[],
   request: ModelSelectionRequest
 ): ModelSelection {
+  for (const model of models) {
+    if (
+      !model.id.trim() || !model.provider.trim() ||
+      !Number.isSafeInteger(model.contextWindowTokens) || model.contextWindowTokens < 1 ||
+      !Number.isSafeInteger(model.maxOutputTokens) || model.maxOutputTokens < 1 ||
+      model.maxOutputTokens > model.contextWindowTokens ||
+      !Number.isFinite(model.qualityScore) || model.qualityScore < 0 || model.qualityScore > 100 ||
+      !Number.isSafeInteger(model.inputCostMicrosPerMillion) || model.inputCostMicrosPerMillion < 0 ||
+      !Number.isSafeInteger(model.outputCostMicrosPerMillion) || model.outputCostMicrosPerMillion < 0
+    ) {
+      throw new Error("INVALID_MODEL_DESCRIPTOR");
+    }
+  }
+
   const candidates = models
     .filter((model) => model.enabled)
     .filter((model) => model.contextWindowTokens >= request.inputTokens + request.outputTokens)
