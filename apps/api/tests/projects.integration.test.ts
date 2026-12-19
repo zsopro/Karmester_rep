@@ -136,11 +136,19 @@ describe.skipIf(!database || !app)("project memory and specification API", () =>
     expect(projectDetails.json().approvedSpecification.status).toBe("approved");
     expect(projectDetails.json().approvedSpecification.checksum).toMatch(/^[a-f0-9]{64}$/);
 
+    const conversation = await app!.inject({
+      method: "POST",
+      url: `/projects/${projectId}/conversations`,
+      headers: { cookie: cookieA, "x-csrf-token": firstSession.csrfToken },
+      payload: { title: "Architecture review", sourceId: source.json().id }
+    });
+    expect(conversation.statusCode).toBe(201);
+
     const focus = await app!.inject({
       method: "PUT",
       url: `/projects/${projectId}/focus`,
       headers: { cookie: cookieA, "x-csrf-token": firstSession.csrfToken },
-      payload: { status: "parked", currentTopic: "Reviewing architecture" }
+      payload: { status: "parked", currentTopic: "Reviewing architecture", conversationId: conversation.json().id }
     });
     expect(focus.statusCode).toBe(200);
     expect(focus.json().focusStatus).toBe("parked");
