@@ -12,7 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@karmester/ai": "workspace:*"
+    "@karmester/ai": "workspace:*",
+    "@karmester/repository": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.15.3",
