@@ -3,6 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
 import {
   auditEvents,
+  conversations,
   executionStates,
   knowledgeItems,
   projectSources,
@@ -25,6 +26,7 @@ import "../auth/context.js";
 
 interface ProjectPluginOptions {
   database: DatabaseRuntime;
+  secureCookies: boolean;
 }
 
 function isUuid(value: string): boolean {
@@ -56,7 +58,7 @@ function csrfFailure(reply: import("fastify").FastifyReply) {
 
 export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (app, options) => {
   app.decorateRequest("auth", null);
-  const authenticate = createAuthenticate(options.database, false);
+  const authenticate = createAuthenticate(options.database, options.secureCookies);
 
   app.get("/", {
     preHandler: [authenticate, requirePermission("project:read")]
@@ -468,6 +470,14 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
       ).limit(1);
       if (!project) return null;
 
+      if (parsed.data.conversationId) {
+        const [conversation] = await db.select({ id: conversations.id }).from(conversations).where(and(
+          eq(conversations.id, parsed.data.conversationId),
+          eq(conversations.projectId, project.id)
+        )).limit(1);
+        if (!conversation) return { error: "conversation_not_in_project" as const };
+      }
+
       const [existing] = await db.select().from(sessionStates).where(and(
         eq(sessionStates.projectId, project.id),
         eq(sessionStates.userId, auth.userId)
@@ -499,6 +509,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
     });
 
     if (!result) return reply.code(404).send({ error: "project_not_found" });
+    if ("error" in result) return reply.code(400).send({ error: result.error });
     return result;
   });
 };
