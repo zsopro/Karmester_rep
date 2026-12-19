@@ -210,3 +210,14 @@ export const repositoryCommitRequestSchema = z.object({
     content: z.string().max(5 * 1024 * 1024)
   })).min(1).max(100)
 });
+
+export const createCredentialRequestSchema = z.object({
+  provider: z.enum(["github", "openai", "anthropic", "google", "custom"]),
+  displayName: z.string().trim().min(1).max(160),
+  secret: z.string().min(1).max(20_000),
+  expiresAt: z.string().datetime().optional()
+});
+
+export const rotateCredentialRequestSchema = z.object({
+  secret: z.string().min(1).max(20_000)
+});
