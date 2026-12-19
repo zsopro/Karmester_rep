@@ -22,6 +22,9 @@ importers:
       '@karmester/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@karmester/planning':
+        specifier: workspace:*
+        version: link:../../packages/planning
       drizzle-orm:
         specifier: ^0.44.2
         version: 0.44.7(@types/pg@8.23.1)(pg@8.23.1)
