@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS workflow_tasks (
   attempt_count integer NOT NULL DEFAULT 0,
   max_attempts integer NOT NULL DEFAULT 3,
   timeout_seconds integer NOT NULL DEFAULT 900,
+  available_at timestamptz NOT NULL DEFAULT now(),
   budget jsonb NOT NULL DEFAULT '{}'::jsonb,
   input jsonb NOT NULL DEFAULT '{}'::jsonb,
   result jsonb,
