@@ -6,8 +6,7 @@ import {
 } from "drizzle-orm";
 import type {
   FastifyPluginAsync,
-  FastifyReply,
-  FastifyPluginAsync
+  FastifyReply
 } from "fastify";
 import {
   auditEvents,
@@ -73,15 +72,6 @@ function setSessionCookies(
     httpOnly: false
   });
 }
-
-function clearSessionCookies(
-  reply: import("fastify").FastifyReply,
-  secure: boolean
-): void {
-  reply.clearCookie(SESSION_COOKIE, { path: "/", secure, sameSite: "lax" });
-  reply.clearCookie(CSRF_COOKIE, { path: "/", secure, sameSite: "lax" });
-}
-
 
 export const authRoutes: FastifyPluginAsync<AuthPluginOptions> = async (app, options) => {
   app.decorateRequest("auth", null);
