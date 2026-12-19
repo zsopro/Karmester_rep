@@ -1,6 +1,6 @@
 # Karmester – Project Execution State
 
-**Dokumentációs verzió:** 0.3.2
+**Dokumentációs verzió:** 0.3.3
 **Projektállapot:** `M00_IMPLEMENTATION_STARTED`
 **Repository:** `zsopro/Karmester_rep`
 **Aktív ág:** `sajat_1`
@@ -18,7 +18,7 @@
 - [x] Repository és branch szabály rögzítve.
 - [x] ADR-0001 alap technológiai irány felhasználói jóváhagyást kapott.
 - [x] Első pnpm workspace-, API-, frontend- és shared-contract váz létrehozva.
-- [x] Kezdeti GitHub Actions workflow létrehozva.
+- [x] GitHub Actions első typecheck és build futása sikeres.
 - [ ] Lockfile-alapú reprodukálható telepítés, lint és tesztpipeline.
 - [ ] M00 technikai prototípusok és nyitott technológiai részletek lezárása.
 - [ ] M00 teljes ellenőrzése és elfogadása.
@@ -49,20 +49,22 @@ Cél: olyan ellenőrizhető fejlesztési környezet kialakítása, amelyben a k�
 - [ ] TASK-M00-002B – Nyitott technológiai részletek prototípusos lezárása.
 - [ ] TASK-M00-003 – Moduláris projektstruktúra és függőségi szabályok; az első workspace-váz elkészült.
 - [ ] TASK-M00-004 – Konfigurációs és környezetkezelési alap; kezdeti .env példa elkészült.
-- [ ] TASK-M00-005 – Lint, typecheck, unit teszt és build pipeline; az első typecheck/build workflow létrejött, sikeres futás még nincs igazolva.
+- [ ] TASK-M00-005 – Lint, typecheck, unit teszt és build pipeline; az első typecheck/build ellenőrzés sikeres.
 - [ ] TASK-M00-006 – Audit, log, trace és hibakezelési konvenció.
 - [ ] TASK-M00-007 – Fejlesztői dokumentáció; az első indítási útmutató elkészült.
 - [ ] TASK-M00-008 – M00 ellenőrző tesztcsomag és elfogadás.
 
 ## CI-bizonyíték
 - Workflow: `.github/workflows/ci.yml`
-- Első futás: [GitHub Actions run #1](https://github.com/zsopro/Karmester_rep/actions/runs/50477447269)
-- Vizsgált commit: `7a0423bbb9d40cea78f268be34302ab46fd1b6bc`
-- Utolsó lekérdezéskor státusz: `queued`, eredmény még nem áll rendelkezésre.
-- A CI egyelőre nem tekinthető sikeresnek.
+- Sikeres futás: [GitHub Actions run #2](https://github.com/zsopro/Karmester_rep/actions/runs/50477488385)
+- Vizsgált commit: `b5702335ada7b77638c8f84b0f687bc98c3c9adf`
+- Eredmény: dependency install, typecheck és build mind sikeres.
+- A későbbi dokumentációs commitok nem módosították a futtatott alkalmazáskódot.
+- A legutóbbi dokumentációs commitra indított CI futás a lekérdezéskor még `queued` volt.
+- A workflow jelenleg `--no-frozen-lockfile` telepítést használ; a committed lockfile még hiányzik, ezért a reprodukálható telepítés nincs lezárva.
 
 ## Bizonyíték és státusz
-A GitHub fájlmódosítás és commit csak a forráskód repositoryba rögzítését bizonyítja. Build, lint, typecheck vagy teszt sikeressége kizárólag tényleges futtatás után állítható.
+A GitHub fájlmódosítás és commit csak a forráskód repositoryba rögzítését bizonyítja. A fenti sikeres CI-futás a megadott commit typecheck és build eredményét bizonyítja, de nem igazolja a hiányzó lintet, unit/integration teszteket, adatbázis- vagy tenantizolációs prototípusokat.
 
 Minden teszteredmény konkrét commithez és konfigurációhoz kötendő. Minden automatikus javítás után újraellenőrzés szükséges.
 
