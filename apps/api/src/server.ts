@@ -2,14 +2,18 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import type { DatabaseRuntime } from "@karmester/database";
+import type { GitHubRestRepositoryProvider } from "@karmester/repository";
 import { authRoutes } from "./auth/routes.js";
 import { projectRoutes } from "./projects/routes.js";
 import { workflowRoutes } from "./workflows/routes.js";
+import { repositoryRoutes } from "./repositories/routes.js";
 
 export interface CreateServerOptions {
   /** Database is injected so route tests can run without startup side effects. */
   database?: DatabaseRuntime;
   secureCookies?: boolean;
+  /** Optional adapter; credentials are resolved by the external broker. */
+  repositoryProvider?: GitHubRestRepositoryProvider;
 }
 
 /**
@@ -51,6 +55,12 @@ export function createServer(options: CreateServerOptions = {}) {
       prefix: "/projects",
       database: options.database,
       secureCookies
+    });
+    server.register(repositoryRoutes, {
+      prefix: "/projects",
+      database: options.database,
+      secureCookies,
+      provider: options.repositoryProvider
     });
   }
 
