@@ -419,6 +419,8 @@ export type ApprovalDecision = "approved" | "rejected";
 export async function resolveApprovalGate(
   database: DatabaseRuntime,
   tenantId: string,
+  projectId: string,
+  workflowRunId: string,
   gateId: string,
   userId: string,
   decision: ApprovalDecision,
@@ -427,7 +429,9 @@ export async function resolveApprovalGate(
   return database.withTenantScope(tenantId, async (db) => {
     const [gate] = await db.select().from(approvalGates).where(and(
       eq(approvalGates.id, gateId),
-      eq(approvalGates.tenantId, tenantId)
+      eq(approvalGates.tenantId, tenantId),
+      eq(approvalGates.projectId, projectId),
+      eq(approvalGates.workflowRunId, workflowRunId)
     )).for("update").limit(1);
     if (!gate) return "not_found";
     if (gate.status !== "pending" || !gate.stageId) return "already_resolved";
