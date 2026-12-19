@@ -111,3 +111,12 @@ export const updateFocusStateRequestSchema = z.object({
 export type CreateProjectRequest = z.infer<typeof createProjectRequestSchema>;
 export type CreateProjectSourceRequest = z.infer<typeof createProjectSourceRequestSchema>;
 export type CreateKnowledgeItemRequest = z.infer<typeof createKnowledgeItemRequestSchema>;
+
+export const createConversationRequestSchema = z.object({
+  title: z.string().trim().min(1).max(240),
+  sourceId: z.string().uuid().optional()
+});
+
+export const updateConversationRequestSchema = z.object({
+  status: z.enum(["active", "parked", "closed"])
+});
