@@ -1,6 +1,8 @@
 import {
   buildContextPacket,
   estimateModelCostMicros,
+  estimateTokens,
+  redactSecrets,
   selectModel,
   type ContextSegment,
   type ModelProviderAdapter,
@@ -37,6 +39,7 @@ export interface AgentRuntimeResult {
   contextHash: string;
   toolCallsExecuted: number;
   finishReason: "completed" | "length";
+  redactionCount: number;
 }
 
 /**
@@ -45,13 +48,33 @@ export interface AgentRuntimeResult {
  */
 export class AgentRuntime {
   async run(request: AgentRuntimeRequest): Promise<AgentRuntimeResult> {
-    const context = buildContextPacket(request.contextSegments, {
-      maxTokens: request.contextBudgetTokens
+    const systemInstruction = redactSecrets(request.systemInstruction);
+    const taskInstruction = redactSecrets(request.taskInstruction);
+    const systemTokens = estimateTokens(systemInstruction.text);
+    const context = buildContextPacket([
+      {
+        id: "runtime-system-instruction",
+        kind: "security_policy",
+        text: systemInstruction.text,
+        priority: 100_000,
+        immutable: true
+      },
+      {
+        id: "runtime-task-instruction",
+        kind: "task",
+        text: taskInstruction.text,
+        priority: 100_000,
+        immutable: true
+      },
+      ...request.contextSegments
+    ], {
+      maxTokens: request.contextBudgetTokens - systemTokens
     });
+    const totalInputEstimate = context.estimatedTokens + systemTokens;
     const models = await request.providerRegistry.listModels();
     const selection = selectModel(models, {
       ...request.modelSelection,
-      inputTokens: context.estimatedTokens
+      inputTokens: totalInputEstimate
     });
     const provider = request.providerRegistry.get(selection.model.provider);
     const maxToolRounds = request.maxToolRounds ?? 6;
@@ -70,7 +93,7 @@ export class AgentRuntime {
     for (let round = 0; round <= maxToolRounds; round += 1) {
       const response = await provider.generate({
         modelId: selection.model.id,
-        systemInstruction: request.systemInstruction,
+        systemInstruction: systemInstruction.text,
         input: conversation,
         maxOutputTokens: selection.model.maxOutputTokens,
         temperature: request.temperature,
@@ -82,8 +105,9 @@ export class AgentRuntime {
       const toolCalls = response.toolCalls ?? [];
       if (toolCalls.length === 0) {
         if (response.finishReason === "tool_call") throw new Error("PROVIDER_RETURNED_EMPTY_TOOL_CALL");
+        const finalOutput = redactSecrets(response.output);
         return {
-          output: response.output,
+          output: finalOutput.text,
           providerId: selection.model.provider,
           modelId: selection.model.id,
           inputTokens,
@@ -91,7 +115,8 @@ export class AgentRuntime {
           estimatedCostMicros: estimateModelCostMicros(selection.model, inputTokens, outputTokens),
           contextHash: context.contextHash,
           toolCallsExecuted,
-          finishReason: response.finishReason === "length" ? "length" : "completed"
+          finishReason: response.finishReason === "length" ? "length" : "completed",
+          redactionCount: context.redactionCount + systemInstruction.redactionCount + taskInstruction.redactionCount + finalOutput.redactionCount
         };
       }
 
