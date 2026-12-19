@@ -187,6 +187,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
         contentHash,
         createdBy: auth.userId
       }).returning();
+      if (!source) return { error: "source_create_failed" as const };
 
       await db.insert(auditEvents).values({
         tenantId: auth.tenantId,
@@ -200,6 +201,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
     });
 
     if (!result) return reply.code(404).send({ error: "project_not_found" });
+    if ("error" in result) return reply.code(500).send({ error: result.error });
     return reply.code(201).send(result);
   });
 
@@ -255,6 +257,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
         createdBy: auth.userId,
         status: "proposed"
       }).returning();
+      if (!item) return { kind: "create_failed" as const };
 
       await db.insert(auditEvents).values({
         tenantId: auth.tenantId,
@@ -269,6 +272,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
 
     if (result.kind === "project_missing") return reply.code(404).send({ error: "project_not_found" });
     if (result.kind === "source_missing") return reply.code(400).send({ error: "source_not_in_project" });
+    if (result.kind === "create_failed") return reply.code(500).send({ error: "knowledge_create_failed" });
     return reply.code(201).send(result.item);
   });
 
@@ -358,6 +362,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
         checksum,
         createdBy: auth.userId
       }).returning();
+      if (!created) return { error: "specification_create_failed" as const };
 
       await db.insert(auditEvents).values({
         tenantId: auth.tenantId,
@@ -371,6 +376,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
     });
 
     if (!result) return reply.code(404).send({ error: "project_not_found" });
+    if ("error" in result) return reply.code(500).send({ error: result.error });
     return reply.code(201).send(result);
   });
 
@@ -421,6 +427,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
         approvedBy: auth.userId,
         approvedAt: new Date()
       }).where(eq(specificationVersions.id, target.id)).returning();
+      if (!approved) return "approval_failed" as const;
 
       await db.insert(auditEvents).values({
         tenantId: auth.tenantId,
@@ -436,6 +443,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
     if (result === "project_missing") return reply.code(404).send({ error: "project_not_found" });
     if (result === "version_missing") return reply.code(404).send({ error: "specification_not_found" });
     if (result === "not_draft") return reply.code(409).send({ error: "specification_not_draft" });
+    if (result === "approval_failed") return reply.code(500).send({ error: "specification_approval_failed" });
     return reply.code(204).send();
   });
 
