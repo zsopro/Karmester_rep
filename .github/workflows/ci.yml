@@ -15,6 +15,22 @@ jobs:
   verify:
     name: Typecheck, tests and build
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: karmester
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d karmester"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/karmester
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,6 +45,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
+
+      - name: Apply database migrations
+        run: pnpm --filter @karmester/database db:migrate
 
       - name: Typecheck
         run: pnpm typecheck
