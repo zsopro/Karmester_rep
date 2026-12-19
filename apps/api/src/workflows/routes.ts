@@ -326,6 +326,8 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
       const result = await resolveApprovalGate(
         options.database,
         auth.tenantId,
+        request.params.projectId,
+        request.params.runId,
         request.params.gateId,
         auth.userId,
         parsed.data.decision,
