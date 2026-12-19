@@ -24,11 +24,11 @@ Ez a terv az M00–M06 szakaszok teljes, egymásra épülő végrehajtási és e
 - [x] TASK-M00-API-ISOLATION – API-alkalmazás konstrukciójának elválasztása a hálózati indítástól.
 - [x] TASK-M00-TEST-BASE – API liveness és shared contract unit tesztek létrehozása.
 - [x] TASK-M00-CI-TEST – CI bővítése tesztfuttatással.
-- [ ] TASK-M00-LOCK – lockfile és frozen-lockfile telepítés.
+- [x] TASK-M00-LOCK – pnpm-lock.yaml létrehozva; frozen-lockfile telepítés sikeres CI install lépésben.
 - [ ] TASK-M00-LINT – lint és formázási szabályok.
 - [ ] TASK-M00-CONFIG – központi, sémaellenőrzött környezetkonfiguráció.
 - [ ] TASK-M00-OBS – strukturált log, request ID, redaction és hibatípusok.
-- [ ] TASK-M00-DB – PostgreSQL migrációs és tranzakciós prototípus.
+- [x] TASK-M00-DB – PostgreSQL migráció, tranzakció-local tenant scope és nem-superuser RLS prototípus tesztekkel.
 - [ ] TASK-M00-QUEUE – queue/worker retry, idempotencia és graceful shutdown prototípus.
 - [ ] TASK-M00-ARCH – L0–L9 modulhatárok és importszabályok.
 - [ ] TASK-M00-ACCEPT – tiszta checkout, teljes CI és dokumentált M00 elfogadás.
@@ -37,44 +37,50 @@ Ez a terv az M00–M06 szakaszok teljes, egymásra épülő végrehajtási és e
 
 ## M01 – Identity, tenant és policy
 
-- [ ] TASK-M01-USER – User, Tenant, Membership és Session adatmodell, migrációval.
-- [ ] TASK-M01-AUTH – jelszóhash és opaque, hash-elt session token; biztonságos cookie-beállítások.
-- [ ] TASK-M01-TENANT – tenant context feloldás szerveroldali membership alapján.
-- [ ] TASK-M01-RBAC – szerepkör- és permission policy, deny-by-default.
-- [ ] TASK-M01-OBJECT – projekt- és repository-szintű objektumengedélyezés.
-- [ ] TASK-M01-CSRF – CSRF/CORS, session rotation, lejárat és visszavonás.
-- [ ] TASK-M01-RATE – auth és érzékeny végpontok rate limitje.
-- [ ] TASK-M01-AUDIT – bejelentkezési, kijelentkezési, jogosultsági és admin audit események.
-- [ ] TASK-M01-RLS – PostgreSQL Row-Level Security és tranzakciós tenant scope.
-- [ ] TASK-M01-NEGATIVE – cross-tenant read/write, hiányzó tenant és role-eszkaláció negatív tesztek.
+- [x] TASK-M01-USER – User, Tenant, Membership és Session adatmodell, migrációval.
+- [x] TASK-M01-AUTH – scrypt jelszóhash, hash-elt opaque session token, cookie és session lifecycle.
+- [x] TASK-M01-TENANT – tenant context feloldás szerveroldali membership alapján, minden kérésnél újraellenőrizve.
+- [x] TASK-M01-RBAC – owner/admin/developer/viewer szerveroldali permission policy.
+- [x] TASK-M01-OBJECT – tenanton belüli projekt-hozzáférés és membership ellenőrzés; repository policy M04-ben bővül.
+- [x] TASK-M01-CSRF – double-submit CSRF, session lejárat és visszavonás; CORS allowlist még nyitott.
+- [x] TASK-M01-RATE – auth végpontok rate limitje; többpéldányos/distributed backend még nyitott.
+- [x] TASK-M01-AUDIT – auth és tagsági események auditálása.
+- [x] TASK-M01-RLS – PostgreSQL RLS/FORCE RLS és tranzakció-local tenant scope.
+- [x] TASK-M01-NEGATIVE – cross-tenant read/write, tenant nélküli query és role-eszkaláció tesztelve.
+
+### M01 további biztonsági feladatok
+- [ ] E-mail-verifikáció, jelszó-visszaállítás és MFA.
+- [ ] Nem regisztrált felhasználó meghívása, owner transfer és utolsó owner védelem.
+- [ ] Credential Broker/Vault, secret rotáció és production DB role hardening.
+- [ ] Distributed rate limit, CORS allowlist és audit retention.
 
 **M01 elfogadási kapu:** tenant-A hitelesített kérés semmilyen úton nem olvashatja/módosíthatja tenant-B adatait; minden tiltott művelet explicit 401/403 választ ad; session titok nem tárolódik nyersen; auth események auditáltak.
 
 ## M02 – Projektmemória és specifikáció
 
-- [ ] TASK-M02-PROJECT – Project és RepositoryBinding domain és API.
-- [ ] TASK-M02-SOURCE – Source, Conversation és SessionState eredetmegőrzéssel.
-- [ ] TASK-M02-KNOWLEDGE – Idea, Decision, Requirement és Risk rekordok.
-- [ ] TASK-M02-SPEC – jóváhagyott Master Specification verziózás; végrehajtási állapottól külön.
-- [ ] TASK-M02-TRACE – forrásazonosító, időbélyeg, kinyerési bizonyosság és provenance.
+- [x] TASK-M02-PROJECT – Project domain és tenant-scoped API; RepositoryBinding adatmodell elkészült.
+- [x] TASK-M02-SOURCE – Source, Conversation és SessionState domain és API.
+- [x] TASK-M02-KNOWLEDGE – Idea, Decision, Requirement és Risk javaslatok, user döntési státuszokkal.
+- [x] TASK-M02-SPEC – verziózott, checksumozott specifikáció; owner/admin jóváhagyás, execution state külön.
+- [x] TASK-M02-TRACE – source ID, időbélyeg, content hash, confidence és source excerpt.
 - [ ] TASK-M02-CONFLICT – ellentmondás és bizonytalan hozzárendelés kezelése felhasználói jóváhagyással.
-- [ ] TASK-M02-FOCUS – session fókusz, parkolás és folytatás állapotmodell.
+- [x] TASK-M02-FOCUS – per-user fókusz, parkolás/folytatás és conversation lifecycle.
 - [ ] TASK-M02-EXPORT – projektmemória export és visszaállítható snapshot.
-- [ ] TASK-M02-TEST – tenant-scope, verziózás, forráseredet és konfliktuskezelés tesztek.
+- [x] TASK-M02-TEST – tenant-scope, source hash, knowledge, spec approval és focus integrációs tesztek; konfliktusteszt még nyitott.
 
 **M02 elfogadási kapu:** a jóváhagyott specifikáció AI által nem írható felül; minden kinyert állítás visszavezethető a forrására; tenant-scope minden rekordnál érvényes.
 
 ## M03 – Tervezés és workflow
 
 - [ ] TASK-M03-STAGE – Stage, Task, Dependency és AcceptanceCriteria modell.
-- [ ] TASK-M03-DAG – DAG validálás, ciklusdetektálás és topologikus sorrend.
-- [ ] TASK-M03-STATE – stage/task állapotgépek és megengedett átmenetek.
+- [x] TASK-M03-DAG – determinisztikus DAG validálás, ciklusdetektálás és topologikus sorrend.
+- [x] TASK-M03-STATE – explicit task állapotgép és retry backoff függvény.
 - [ ] TASK-M03-GATE – információs, ajánlott és kritikus kötelező kapuk.
 - [ ] TASK-M03-APPROVAL – felhasználói jóváhagyás, checkpoint, pause/resume/cancel.
 - [ ] TASK-M03-IDEMPOTENCY – idempotency key, retry policy és duplicate execution védelem.
 - [ ] TASK-M03-PLAN-CHANGE – tervverziózás és hatáselemzés; csak érintett feladatok invalidálása.
 - [ ] TASK-M03-RESOURCE – idő-, token-, költség- és párhuzamossági keretek.
-- [ ] TASK-M03-TEST – DAG, állapotgép, kapu, retry és recovery tesztek.
+- [ ] TASK-M03-TEST – DAG és state-machine unit tesztek létrejöttek; CI-igazolás még hátravan.
 
 **M03 elfogadási kapu:** ciklikus vagy tiltott terv nem indítható; kritikus kapu blokkol; ismételt kérés nem hoz létre duplikált végrehajtást; tervmódosítás megőrzi az igazolt, nem érintett részeket.
 
