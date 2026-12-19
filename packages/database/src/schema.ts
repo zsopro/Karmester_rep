@@ -133,7 +133,10 @@ export const sessionStates = pgTable("session_states", {
   resumedAt: timestamp("resumed_at", { withTimezone: true }),
   lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).defaultNow().notNull(),
   metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({})
-}, (t) => [index("session_states_user_activity_idx").on(t.tenantId, t.userId, t.lastActivityAt)]);
+}, (t) => [
+  index("session_states_user_activity_idx").on(t.tenantId, t.userId, t.lastActivityAt),
+  uniqueIndex("session_states_user_project_unique").on(t.tenantId, t.projectId, t.userId)
+]);
 
 export const knowledgeItems = pgTable("knowledge_items", {
   id: uuid("id").defaultRandom().primaryKey(),
