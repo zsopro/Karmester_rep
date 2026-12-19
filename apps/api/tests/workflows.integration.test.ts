@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase, tenants, users } from "@karmester/database";
 import { createServer } from "../src/server.js";
+import { claimNextTask, completeTask, heartbeatTask } from "../src/workflows/engine.js";
 
 const connectionString = process.env.DATABASE_URL;
 const database = connectionString ? createDatabase(connectionString) : undefined;
@@ -16,7 +17,7 @@ function getCookies(response: { headers: Record<string, string | string[] | unde
     .join("; ");
 }
 
-describe.skipIf(!database || !app)("workflow planning and lifecycle API", () => {
+describe.skipIf(!database || !app)("workflow planning and orchestration API", () => {
   const email = `workflow-${randomUUID()}@example.test`;
   const password = "correct horse battery staple";
   const tenantSlug = `workflow-tenant-${randomUUID()}`;
@@ -37,7 +38,7 @@ describe.skipIf(!database || !app)("workflow planning and lifecycle API", () => 
     await database!.close();
   });
 
-  it("persists an idempotent DAG, queues only root tasks, and cancels safely", async () => {
+  it("persists an idempotent DAG, enforces stage gates, leases tasks and completes a workflow", async () => {
     const registration = await app!.inject({
       method: "POST",
       url: "/auth/register",
@@ -65,12 +66,13 @@ describe.skipIf(!database || !app)("workflow planning and lifecycle API", () => 
     const plan = {
       idempotencyKey: `plan-${randomUUID()}`,
       stages: [
-        { key: "foundation", name: "Foundation", sequence: 1, requiredGate: false }
+        { key: "foundation", name: "Foundation", sequence: 1, requiredGate: true },
+        { key: "delivery", name: "Delivery", sequence: 2, requiredGate: false }
       ],
       tasks: [
         { key: "spec", stageKey: "foundation", title: "Finalize specification" },
         { key: "api", stageKey: "foundation", title: "Implement API" },
-        { key: "test", stageKey: "foundation", title: "Run tests" }
+        { key: "test", stageKey: "delivery", title: "Run tests" }
       ],
       dependencies: [
         { taskKey: "api", prerequisiteTaskKey: "spec", condition: "success" },
@@ -105,15 +107,45 @@ describe.skipIf(!database || !app)("workflow planning and lifecycle API", () => 
     expect(started.json().readyTaskCount).toBe(1);
     expect(started.json().run.status).toBe("queued");
 
-    const detail = await app!.inject({
+    const firstTask = await claimNextTask(database!, { tenantId: tenantId!, workerId: "worker-alpha" });
+    expect(firstTask?.task.taskKey).toBe("spec");
+    expect(await heartbeatTask(database!, { tenantId: tenantId!, workerId: "worker-beta" }, firstTask!.task.id)).toBe(false);
+    expect(await heartbeatTask(database!, { tenantId: tenantId!, workerId: "worker-alpha" }, firstTask!.task.id)).toBe(true);
+    expect(await completeTask(database!, { tenantId: tenantId!, workerId: "worker-alpha" }, firstTask!.task.id, { checksum: "spec-v1" })).toBe(true);
+
+    const secondTask = await claimNextTask(database!, { tenantId: tenantId!, workerId: "worker-alpha" });
+    expect(secondTask?.task.taskKey).toBe("api");
+    expect(await completeTask(database!, { tenantId: tenantId!, workerId: "worker-alpha" }, secondTask!.task.id, { result: "implemented" })).toBe(true);
+
+    const awaitingApproval = await app!.inject({
       method: "GET",
       url: `/projects/${projectId}/workflows/${runId}`,
       headers: { cookie: cookies }
     });
-    expect(detail.statusCode).toBe(200);
-    expect(detail.json().tasks.find((task: { taskKey: string }) => task.taskKey === "spec").status).toBe("ready");
-    expect(detail.json().tasks.find((task: { taskKey: string }) => task.taskKey === "api").status).toBe("pending");
-    expect(detail.json().dependencies).toHaveLength(2);
+    expect(awaitingApproval.statusCode).toBe(200);
+    expect(awaitingApproval.json().run.status).toBe("awaiting_approval");
+    expect(awaitingApproval.json().gates).toHaveLength(1);
+    expect(awaitingApproval.json().tasks.find((task: { taskKey: string }) => task.taskKey === "test").status).toBe("pending");
+
+    const gateId = awaitingApproval.json().gates[0].id as string;
+    const approval = await app!.inject({
+      method: "POST",
+      url: `/projects/${projectId}/workflows/${runId}/gates/${gateId}/resolve`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: { decision: "approved", note: "Foundation review passed." }
+    });
+    expect(approval.statusCode).toBe(200);
+
+    const finalTask = await claimNextTask(database!, { tenantId: tenantId!, workerId: "worker-alpha" });
+    expect(finalTask?.task.taskKey).toBe("test");
+    expect(await completeTask(database!, { tenantId: tenantId!, workerId: "worker-alpha" }, finalTask!.task.id)).toBe(true);
+
+    const completed = await app!.inject({
+      method: "GET",
+      url: `/projects/${projectId}/workflows/${runId}`,
+      headers: { cookie: cookies }
+    });
+    expect(completed.json().run.status).toBe("completed");
 
     const invalidCycle = await app!.inject({
       method: "POST",
@@ -134,13 +166,5 @@ describe.skipIf(!database || !app)("workflow planning and lifecycle API", () => 
     });
     expect(invalidCycle.statusCode).toBe(400);
     expect(invalidCycle.json().error).toBe("invalid_dependency_graph");
-
-    const cancelled = await app!.inject({
-      method: "POST",
-      url: `/projects/${projectId}/workflows/${runId}/cancel`,
-      headers: { cookie: cookies, "x-csrf-token": session.csrfToken }
-    });
-    expect(cancelled.statusCode).toBe(200);
-    expect(cancelled.json().status).toBe("cancelled");
   });
 });
