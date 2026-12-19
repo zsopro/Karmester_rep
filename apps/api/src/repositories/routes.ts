@@ -166,7 +166,9 @@ export const repositoryRoutes: FastifyPluginAsync<RepositoryPluginOptions> = asy
       try {
         return await options.provider.listBranches({
           owner: binding.repositoryOwner,
-          repository: binding.repositoryName
+          repository: binding.repositoryName,
+          tenantId: auth.tenantId,
+          credentialRef: binding.credentialRef ?? undefined
         });
       } catch (error) {
         return handleRepositoryError(reply, error);
@@ -199,7 +201,9 @@ export const repositoryRoutes: FastifyPluginAsync<RepositoryPluginOptions> = asy
       try {
         return await options.provider.readFile({
           owner: binding.repositoryOwner,
-          repository: binding.repositoryName
+          repository: binding.repositoryName,
+          tenantId: auth.tenantId,
+          credentialRef: binding.credentialRef ?? undefined
         }, request.query.path, request.query.ref);
       } catch (error) {
         return handleRepositoryError(reply, error);
@@ -234,7 +238,9 @@ export const repositoryRoutes: FastifyPluginAsync<RepositoryPluginOptions> = asy
       try {
         const created = await options.provider.createBranch({
           owner: binding.repositoryOwner,
-          repository: binding.repositoryName
+          repository: binding.repositoryName,
+          tenantId: auth.tenantId,
+          credentialRef: binding.credentialRef ?? undefined
         }, parsed.data.branch, parsed.data.fromBranch, toBranchPolicy(binding));
 
         await options.database.withTenantScope(auth.tenantId, (db) => db.insert(auditEvents).values({
