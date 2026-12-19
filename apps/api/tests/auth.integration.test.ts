@@ -157,6 +157,16 @@ describe.skipIf(!database || !app)("authentication and tenant membership lifecyc
     expect(me.statusCode).toBe(200);
     expect(me.json().user.tenantId).toBe(ownerTenantId);
 
+    const removed = await app!.inject({
+      method: "DELETE",
+      url: `/auth/members/${invite.json().userId}`,
+      headers: {
+        cookie: ownerCookies,
+        "x-csrf-token": ownerSession.csrfToken
+      }
+    });
+    expect(removed.statusCode).toBe(204);
+
     const deniedLogout = await app!.inject({
       method: "POST",
       url: "/auth/logout",
@@ -180,16 +190,6 @@ describe.skipIf(!database || !app)("authentication and tenant membership lifecyc
       headers: { cookie: ownerCookies }
     });
     expect(afterLogout.statusCode).toBe(401);
-
-    const removed = await app!.inject({
-      method: "DELETE",
-      url: `/auth/members/${invite.json().userId}`,
-      headers: {
-        cookie: ownerCookies,
-        "x-csrf-token": ownerSession.csrfToken
-      }
-    });
-    expect(removed.statusCode).toBe(204);
 
     const revokedMemberSession = await app!.inject({
       method: "GET",
