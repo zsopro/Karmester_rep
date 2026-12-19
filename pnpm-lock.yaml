@@ -78,6 +78,9 @@ importers:
       '@karmester/ai':
         specifier: workspace:*
         version: link:../ai
+      '@karmester/repository':
+        specifier: workspace:*
+        version: link:../repository
     devDependencies:
       '@types/node':
         specifier: ^22.15.3
