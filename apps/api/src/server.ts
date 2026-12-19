@@ -4,6 +4,7 @@ import rateLimit from "@fastify/rate-limit";
 import type { DatabaseRuntime } from "@karmester/database";
 import { authRoutes } from "./auth/routes.js";
 import { projectRoutes } from "./projects/routes.js";
+import { workflowRoutes } from "./workflows/routes.js";
 
 export interface CreateServerOptions {
   /** Database is injected so route tests can run without startup side effects. */
@@ -42,6 +43,11 @@ export function createServer(options: CreateServerOptions = {}) {
       secureCookies
     });
     server.register(projectRoutes, {
+      prefix: "/projects",
+      database: options.database,
+      secureCookies
+    });
+    server.register(workflowRoutes, {
       prefix: "/projects",
       database: options.database,
       secureCookies
