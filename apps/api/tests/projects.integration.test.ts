@@ -21,6 +21,7 @@ describe.skipIf(!database || !app)("project memory and specification API", () =>
   const password = "correct horse battery staple";
   const slugs = [`project-test-${randomUUID()}`, `other-tenant-${randomUUID()}`];
   const tenantIds: string[] = [];
+  const extraEmails: string[] = [];
 
   beforeAll(async () => {
     await app!.ready();
@@ -32,7 +33,7 @@ describe.skipIf(!database || !app)("project memory and specification API", () =>
         await db.delete(tenants).where(eq(tenants.id, tenantId));
       });
     }
-    await database!.db.delete(users).where(eq(users.email, email));
+    await database!.db.delete(users).where(inArray(users.email, [email, ...extraEmails]));
     await app!.close();
     await database!.close();
   });
@@ -144,11 +145,13 @@ describe.skipIf(!database || !app)("project memory and specification API", () =>
     expect(focus.statusCode).toBe(200);
     expect(focus.json().focusStatus).toBe("parked");
 
+    const secondEmail = `other-${randomUUID()}@example.test`;
+    extraEmails.push(secondEmail);
     const secondRegistration = await app!.inject({
       method: "POST",
       url: "/auth/register",
       payload: {
-        email: `other-${randomUUID()}@example.test`,
+        email: secondEmail,
         password,
         tenantName: "Isolated Workspace",
         tenantSlug: slugs[1]
