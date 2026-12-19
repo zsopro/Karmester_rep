@@ -107,6 +107,8 @@ CREATE TABLE IF NOT EXISTS session_states (
 );
 CREATE INDEX IF NOT EXISTS session_states_user_activity_idx
   ON session_states (tenant_id, user_id, last_activity_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS session_states_user_project_unique
+  ON session_states (tenant_id, project_id, user_id);
 
 CREATE TABLE IF NOT EXISTS knowledge_items (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
