@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDatabase, tenants, users } from "@karmester/database";
+import { createDatabase, tenants, users, workflowTasks, workflowRuns } from "@karmester/database";
 import { createServer } from "../src/server.js";
-import { claimNextTask, completeTask, heartbeatTask } from "../src/workflows/engine.js";
+import { claimNextTask, completeTask, failTask, heartbeatTask, recoverExpiredLeases } from "../src/workflows/engine.js";
 
 const connectionString = process.env.DATABASE_URL;
 const database = connectionString ? createDatabase(connectionString) : undefined;
@@ -146,6 +146,76 @@ describe.skipIf(!database || !app)("workflow planning and orchestration API", ()
       headers: { cookie: cookies }
     });
     expect(completed.json().run.status).toBe("completed");
+
+    const retryPlan = {
+      idempotencyKey: `retry-${randomUUID()}`,
+      stages: [{ key: "retry-stage", name: "Retry Stage", sequence: 1 }],
+      tasks: [{ key: "flaky", stageKey: "retry-stage", title: "Retryable task", maxAttempts: 3 }],
+      dependencies: []
+    };
+    const retryCreated = await app!.inject({
+      method: "POST",
+      url: `/projects/${projectId}/workflows`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: retryPlan
+    });
+    expect(retryCreated.statusCode).toBe(201);
+    const retryRunId = retryCreated.json().id as string;
+
+    const retryStarted = await app!.inject({
+      method: "POST",
+      url: `/projects/${projectId}/workflows/${retryRunId}/start`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken }
+    });
+    expect(retryStarted.statusCode).toBe(202);
+
+    const paused = await app!.inject({
+      method: "POST",
+      url: `/projects/${projectId}/workflows/${retryRunId}/pause`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken }
+    });
+    expect(paused.statusCode).toBe(200);
+    expect(await claimNextTask(database!, { tenantId: tenantId!, workerId: "worker-retry" })).toBeNull();
+
+    const resumed = await app!.inject({
+      method: "POST",
+      url: `/projects/${projectId}/workflows/${retryRunId}/resume`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken }
+    });
+    expect(resumed.statusCode).toBe(200);
+
+    const attemptOne = await claimNextTask(database!, { tenantId: tenantId!, workerId: "worker-retry" });
+    expect(attemptOne?.task.taskKey).toBe("flaky");
+    expect(await failTask(database!, { tenantId: tenantId!, workerId: "worker-retry" }, attemptOne!.task.id, "TEMP", "temporary failure"))
+      .toBe("retry_scheduled");
+
+    await database!.withTenantScope(tenantId!, async (db) => {
+      await db.update(workflowTasks).set({ availableAt: new Date(0) })
+        .where(eq(workflowTasks.id, attemptOne!.task.id));
+    });
+    const attemptTwo = await claimNextTask(database!, { tenantId: tenantId!, workerId: "worker-retry" });
+    expect(attemptTwo?.attemptNumber).toBe(2);
+
+    await database!.withTenantScope(tenantId!, async (db) => {
+      await db.update(workflowTasks).set({ leaseExpiresAt: new Date(0) })
+        .where(eq(workflowTasks.id, attemptTwo!.task.id));
+    });
+    const recovered = await recoverExpiredLeases(database!, tenantId!);
+    expect(recovered).toEqual({ recovered: 1, exhausted: 0 });
+
+    await database!.withTenantScope(tenantId!, async (db) => {
+      await db.update(workflowTasks).set({ availableAt: new Date(0) })
+        .where(eq(workflowTasks.id, attemptTwo!.task.id));
+    });
+    const attemptThree = await claimNextTask(database!, { tenantId: tenantId!, workerId: "worker-retry" });
+    expect(attemptThree?.attemptNumber).toBe(3);
+    expect(await failTask(database!, { tenantId: tenantId!, workerId: "worker-retry" }, attemptThree!.task.id, "FATAL", "retry budget exhausted"))
+      .toBe("failed");
+
+    const [failedRun] = await database!.withTenantScope(tenantId!, (db) =>
+      db.select().from(workflowRuns).where(eq(workflowRuns.id, retryRunId)).limit(1)
+    );
+    expect(failedRun.status).toBe("failed");
 
     const invalidCycle = await app!.inject({
       method: "POST",
