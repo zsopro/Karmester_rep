@@ -55,3 +55,11 @@ export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 export type AuthUser = z.infer<typeof authUserSchema>;
 export type AuthSessionResponse = z.infer<typeof authSessionResponseSchema>;
+
+/** Existing users can be added to a tenant; owner assignment is a separate flow. */
+export const inviteMemberRequestSchema = z.object({
+  email: normalizedEmailSchema,
+  role: z.enum(["admin", "developer", "viewer"])
+});
+
+export type InviteMemberRequest = z.infer<typeof inviteMemberRequestSchema>;
