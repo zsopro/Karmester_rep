@@ -11,6 +11,7 @@ export interface ToolExecutionContext {
   taskId: string;
   agentRunId: string;
   workerId: string;
+  signal?: AbortSignal;
 }
 
 export interface ToolExecutionPolicy {
@@ -53,6 +54,7 @@ export class ToolExecutionError extends Error {
       | "TOOL_SIDE_EFFECT_DENIED"
       | "TOOL_INPUT_INVALID"
       | "TOOL_TIMEOUT"
+      | "TOOL_CANCELLED"
       | "TOOL_OUTPUT_TOO_LARGE"
       | "TOOL_EXECUTION_FAILED"
   ) {
@@ -128,6 +130,10 @@ export class ToolRegistry {
     const controller = new AbortController();
     let timeout: ReturnType<typeof setTimeout> | undefined;
 
+    const onParentAbort = () => controller.abort();
+    if (context.signal?.aborted) throw new ToolExecutionError("TOOL_CANCELLED");
+    context.signal?.addEventListener("abort", onParentAbort, { once: true });
+
     try {
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeout = setTimeout(() => {
@@ -136,10 +142,16 @@ export class ToolRegistry {
         }, tool.timeoutMs);
       });
 
+      const cancellationPromise = new Promise<never>((_, reject) => {
+        context.signal?.addEventListener("abort", () => {
+          controller.abort();
+          reject(new ToolExecutionError("TOOL_CANCELLED"));
+        }, { once: true });
+      });
       const executionPromise = Promise.resolve().then(() =>
         tool.execute(parsed.data, context, controller.signal)
       );
-      const output = await Promise.race([executionPromise, timeoutPromise]);
+      const output = await Promise.race([executionPromise, timeoutPromise, cancellationPromise]);
       const outputJson = safeJson(output);
       if (Buffer.byteLength(outputJson, "utf8") > tool.maxOutputBytes) {
         throw new ToolExecutionError("TOOL_OUTPUT_TOO_LARGE");
@@ -168,6 +180,7 @@ export class ToolRegistry {
       throw new ToolExecutionError("TOOL_EXECUTION_FAILED");
     } finally {
       if (timeout) clearTimeout(timeout);
+      context.signal?.removeEventListener("abort", onParentAbort);
     }
   }
 }
