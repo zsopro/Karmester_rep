@@ -88,6 +88,9 @@ export const repositoryBindings = pgTable("repository_bindings", {
   repositoryOwner: varchar("repository_owner", { length: 100 }).notNull(),
   repositoryName: varchar("repository_name", { length: 100 }).notNull(),
   defaultBranch: varchar("default_branch", { length: 255 }).notNull().default("main"),
+  activeBranch: varchar("active_branch", { length: 255 }).notNull().default("main"),
+  protectedBranches: jsonb("protected_branches").$type<string[]>().notNull().default(["main", "master"]),
+  allowedBranchPrefixes: jsonb("allowed_branch_prefixes").$type<string[]>().notNull().default(["feature/"]),
   accessMode: varchar("access_mode", { length: 10 }).notNull().default("read"),
   credentialRef: varchar("credential_ref", { length: 160 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
