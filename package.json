@@ -1,0 +1,16 @@
+{
+  "name": "karmester",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-modellfüggetlen fejlesztésirányító és végrehajtó platform.",
+  "packageManager": "pnpm@10.8.1",
+  "engines": { "node": ">=22.0.0" },
+  "scripts": {
+    "dev:web": "pnpm --filter @karmester/web dev",
+    "dev:api": "pnpm --filter @karmester/api dev",
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "check": "pnpm typecheck && pnpm test && pnpm build"
+  }
+}
