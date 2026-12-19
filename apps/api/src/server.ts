@@ -43,7 +43,8 @@ export function createServer(options: CreateServerOptions = {}) {
     });
     server.register(projectRoutes, {
       prefix: "/projects",
-      database: options.database
+      database: options.database,
+      secureCookies
     });
   }
 
