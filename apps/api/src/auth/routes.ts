@@ -1,17 +1,13 @@
 import { randomUUID } from "node:crypto";
-import cookie from "@fastify/cookie";
-import rateLimit from "@fastify/rate-limit";
 import {
   and,
   eq,
-  gt,
   isNull
 } from "drizzle-orm";
 import type {
   FastifyPluginAsync,
   FastifyReply,
-  FastifyRequest,
-  preHandlerHookHandler
+  FastifyPluginAsync
 } from "fastify";
 import {
   auditEvents,
@@ -31,11 +27,9 @@ import {
 import { hashPassword, verifyPassword } from "./password.js";
 import { createOpaqueToken, hashOpaqueToken, safeHashEqual } from "./token.js";
 import "./context.js";
-import type { AuthContext } from "./context.js";
 import { canAssignRole, canManageMember, requirePermission } from "./policy.js";
+import { createAuthenticate, hasValidCsrf, clearSessionCookies, SESSION_COOKIE, CSRF_COOKIE } from "./guards.js";
 
-const SESSION_COOKIE = "karmester_session";
-const CSRF_COOKIE = "karmester_csrf";
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 interface AuthPluginOptions {
@@ -88,80 +82,11 @@ function clearSessionCookies(
   reply.clearCookie(CSRF_COOKIE, { path: "/", secure, sameSite: "lax" });
 }
 
-function hasValidCsrf(request: FastifyRequest, auth: AuthContext): boolean {
-  const csrfCookie = request.cookies[CSRF_COOKIE];
-  const csrfHeader = request.headers["x-csrf-token"];
-
-  return Boolean(
-    csrfCookie &&
-    typeof csrfHeader === "string" &&
-    safeHashEqual(auth.csrfTokenHash, hashOpaqueToken(csrfCookie)) &&
-    safeHashEqual(auth.csrfTokenHash, hashOpaqueToken(csrfHeader))
-  );
-}
 
 export const authRoutes: FastifyPluginAsync<AuthPluginOptions> = async (app, options) => {
-  await app.register(cookie);
-  await app.register(rateLimit, { global: false });
   app.decorateRequest("auth", null);
 
-  const authenticate: preHandlerHookHandler = async (request, reply) => {
-    const rawToken = request.cookies[SESSION_COOKIE];
-    if (!rawToken) {
-      return reply.code(401).send({ error: "unauthorized" });
-    }
-
-    const [session] = await options.database.db
-      .select()
-      .from(sessions)
-      .where(and(
-        eq(sessions.tokenHash, hashOpaqueToken(rawToken)),
-        isNull(sessions.revokedAt),
-        gt(sessions.expiresAt, new Date())
-      ))
-      .limit(1);
-
-    if (!session) {
-      clearSessionCookies(reply, options.secureCookies);
-      return reply.code(401).send({ error: "unauthorized" });
-    }
-
-    // Membership and tenant reads are performed only after the session's
-    // tenant ID is known, inside the transaction-local RLS context.
-    const [identity] = await options.database.withTenantScope(
-      session.tenantId,
-      (scopedDb) => scopedDb
-        .select({
-          userId: users.id,
-          email: users.email,
-          tenantId: tenants.id,
-          tenantName: tenants.name,
-          role: memberships.role
-        })
-        .from(memberships)
-        .innerJoin(users, eq(users.id, memberships.userId))
-        .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
-        .where(and(
-          eq(memberships.userId, session.userId),
-          eq(memberships.tenantId, session.tenantId)
-        ))
-        .limit(1)
-    );
-
-    if (!identity) {
-      return reply.code(401).send({ error: "unauthorized" });
-    }
-
-    request.auth = {
-      sessionId: session.id,
-      userId: identity.userId,
-      tenantId: identity.tenantId,
-      tenantName: identity.tenantName,
-      email: identity.email,
-      role: identity.role,
-      csrfTokenHash: session.csrfTokenHash
-    };
-  };
+  const authenticate = createAuthenticate(options.database, options.secureCookies);
 
   app.post("/register", {
     config: { rateLimit: { max: 5, timeWindow: "1 minute" } }
