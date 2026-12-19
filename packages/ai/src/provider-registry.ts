@@ -15,6 +15,7 @@ export interface ModelGenerationResult {
   outputTokens: number;
   finishReason: "completed" | "length" | "tool_call" | "provider_error";
   providerRequestId?: string;
+  toolCalls?: Array<{ id: string; name: string; input: unknown }>;
 }
 
 export interface ModelProviderAdapter {
