@@ -44,6 +44,10 @@ interface AuthPluginOptions {
 }
 
 
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" &&
     error !== null &&
@@ -405,6 +409,7 @@ export const authRoutes: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
     const auth = request.auth;
     if (!auth) return reply.code(401).send({ error: "unauthorized" });
     if (!hasValidCsrf(request, auth)) {
+    if (!isUuid(request.params.userId)) return reply.code(400).send({ error: "invalid_user_id" });
       return reply.code(403).send({ error: "csrf_validation_failed" });
     }
 
@@ -455,6 +460,7 @@ export const authRoutes: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
     const auth = request.auth;
     if (!auth) return reply.code(401).send({ error: "unauthorized" });
     if (!hasValidCsrf(request, auth)) {
+    if (!isUuid(request.params.userId)) return reply.code(400).send({ error: "invalid_user_id" });
       return reply.code(403).send({ error: "csrf_validation_failed" });
     }
 
