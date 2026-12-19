@@ -15,7 +15,8 @@ export type Permission =
   | "billing:read"
   | "billing:manage"
   | "specification:approve"
-  | "workflow:approve";
+  | "workflow:approve", "credentials:manage"
+  | "credentials:manage";
 
 /**
  * Server-owned role grants. The client never submits an authoritative role;
