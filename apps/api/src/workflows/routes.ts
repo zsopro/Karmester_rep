@@ -75,6 +75,15 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
     if (!dag.valid) {
       return reply.code(400).send({ error: "invalid_dependency_graph", details: dag.errors });
     }
+    const stageSequenceByKey = new Map(plan.stages.map((stage) => [stage.key, stage.sequence]));
+    const taskStageByKey = new Map(plan.tasks.map((task) => [task.key, task.stageKey]));
+    for (const dependency of plan.dependencies) {
+      const prerequisiteStage = stageSequenceByKey.get(taskStageByKey.get(dependency.prerequisiteTaskKey)!);
+      const dependentStage = stageSequenceByKey.get(taskStageByKey.get(dependency.taskKey)!);
+      if (prerequisiteStage !== undefined && dependentStage !== undefined && prerequisiteStage > dependentStage) {
+        return reply.code(400).send({ error: "dependency_points_to_later_stage" });
+      }
+    }
     if (new Set(plan.stages.map((stage) => stage.sequence)).size !== plan.stages.length) {
       return reply.code(400).send({ error: "duplicate_stage_sequence" });
     }
@@ -219,6 +228,12 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
       if (!run) return { kind: "missing" as const };
       if (run.status !== "draft") return { kind: "not_draft" as const };
 
+      const stages = await db.select().from(workflowStages)
+        .where(eq(workflowStages.workflowRunId, run.id))
+        .orderBy(workflowStages.sequence);
+      const firstStage = stages[0];
+      if (!firstStage) return { kind: "no_ready_tasks" as const };
+
       const tasks = await db.select().from(workflowTasks).where(eq(workflowTasks.workflowRunId, run.id));
       const ids = tasks.map((task) => task.id);
       const dependencies = ids.length
@@ -237,7 +252,7 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
         edges,
         new Set(tasks.filter((task) => task.status === "completed").map((task) => task.taskKey))
       );
-      const readyTasks = tasks.filter((task) => readyKeys.includes(task.taskKey));
+      const readyTasks = tasks.filter((task) => task.stageId === firstStage.id && readyKeys.includes(task.taskKey));
       if (!readyTasks.length) return { kind: "no_ready_tasks" as const };
 
       for (const task of readyTasks) {
