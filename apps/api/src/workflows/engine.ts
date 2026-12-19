@@ -178,7 +178,7 @@ async function releaseReadyTasks(
 }
 
 async function advanceAfterStageCompletion(
-  db: Parameters<Parameters<DatabaseRuntime["withTenantScope"]>[1]>[0],
+  db: Database,
   task: typeof workflowTasks.$inferSelect,
   actorUserId: string
 ): Promise<void> {
