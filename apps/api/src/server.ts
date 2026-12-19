@@ -1,6 +1,9 @@
 import Fastify from "fastify";
+import cookie from "@fastify/cookie";
+import rateLimit from "@fastify/rate-limit";
 import type { DatabaseRuntime } from "@karmester/database";
 import { authRoutes } from "./auth/routes.js";
+import { projectRoutes } from "./projects/routes.js";
 
 export interface CreateServerOptions {
   /** Database is injected so route tests can run without startup side effects. */
@@ -11,9 +14,9 @@ export interface CreateServerOptions {
 /**
  * Builds the HTTP API without starting a network listener.
  *
- * Keeping construction side-effect-free lets tests use Fastify's in-memory
- * inject API. Production startup belongs to index.ts. Authentication routes
- * are enabled only when the caller provides the database runtime.
+ * Cookie parsing and route-level rate limiting are installed at the root so
+ * every feature module shares the same security boundary. Production startup
+ * belongs to index.ts; tests can inject requests without binding a port.
  */
 export function createServer(options: CreateServerOptions = {}) {
   const server = Fastify({
@@ -22,19 +25,25 @@ export function createServer(options: CreateServerOptions = {}) {
     }
   });
 
-  // Liveness means only that this process can answer requests. Dependency
-  // readiness is deliberately separate so orchestrators can distinguish
-  // a live process from one that can currently serve business traffic.
+  server.register(cookie);
+  server.register(rateLimit, { global: false });
+
+  // Liveness confirms only that the process can answer HTTP requests.
   server.get("/health/live", async () => ({
     status: "ok",
     service: "karmester-api"
   }));
 
   if (options.database) {
+    const secureCookies = options.secureCookies ?? false;
     server.register(authRoutes, {
       prefix: "/auth",
       database: options.database,
-      secureCookies: options.secureCookies ?? false
+      secureCookies
+    });
+    server.register(projectRoutes, {
+      prefix: "/projects",
+      database: options.database
     });
   }
 
