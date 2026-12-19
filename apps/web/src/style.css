@@ -55,3 +55,16 @@
  .flow-label{font-size:12px}
  .flow-legend{gap:4px;font-size:6px}
 }
+
+@media(max-width:620px){
+ .app-shell{min-height:100dvh}
+ main[data-page="overview"]{height:calc(100dvh - 64px);min-height:0;overflow:hidden}
+ main[data-page="overview"] .content{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding-top:12px;padding-bottom:12px}
+ main[data-page="overview"] .heading{margin-bottom:18px}
+ main[data-page="overview"] .heading h1{font-size:clamp(23px,7vw,30px)}
+ main[data-page="overview"] .metrics,main[data-page="overview"] .dash-grid{display:none}
+ main[data-page="overview"] .mobile-launchers{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+ main[data-page="overview"] .mobile-launchers button{min-height:76px;padding:13px 11px}
+ main[data-page="overview"] .mobile-launchers button:last-child{grid-column:1/-1}
+ main[data-page="overview"] footer{display:none}
+}
