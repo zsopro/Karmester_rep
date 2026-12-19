@@ -58,6 +58,11 @@ export class ProviderRegistry {
     const modelLists = await Promise.all(
       this.listProviderIds().map((id) => this.providers.get(id)!.listModels())
     );
-    return modelLists.flat().map((model) => ({ ...model }));
+    return modelLists.flat().map((model) => {
+      if (model.provider.trim() === "" || !this.providers.has(model.provider)) {
+        throw new Error("MODEL_PROVIDER_NOT_REGISTERED");
+      }
+      return { ...model, capabilities: [...model.capabilities] };
+    });
   }
 }
