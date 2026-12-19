@@ -1,6 +1,6 @@
 import {
   jsonb, pgEnum, pgTable, timestamp, uniqueIndex, index, uuid, varchar,
-  text, integer, real, boolean
+  text, integer, real, boolean, bigint
 } from "drizzle-orm/pg-core";
 
 export const membershipRole = pgEnum("membership_role", ["owner", "admin", "developer", "viewer"]);
@@ -332,3 +332,115 @@ export const taskOutbox = pgTable("task_outbox", {
   uniqueIndex("task_outbox_idempotency_unique").on(t.idempotencyKey),
   index("task_outbox_pending_idx").on(t.status, t.createdAt)
 ]);
+
+export const agentRunStatus = pgEnum("agent_run_status", [
+  "queued", "running", "completed", "failed", "cancelled"
+]);
+export const toolExecutionStatus = pgEnum("tool_execution_status", [
+  "completed", "failed", "denied", "timed_out"
+]);
+export const sandboxRunStatus = pgEnum("sandbox_run_status", [
+  "queued", "running", "completed", "failed", "cancelled"
+]);
+
+export const agentProfiles = pgTable("agent_profiles", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  profileKey: varchar("profile_key", { length: 100 }).notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  description: text("description").notNull().default(""),
+  capabilities: jsonb("capabilities").$type<string[]>().notNull().default([]),
+  allowedTools: jsonb("allowed_tools").$type<string[]>().notNull().default([]),
+  permissionScopes: jsonb("permission_scopes").$type<string[]>().notNull().default([]),
+  maxParallelTasks: integer("max_parallel_tasks").notNull().default(1),
+  enabled: boolean("enabled").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+}, (t) => [
+  uniqueIndex("agent_profiles_tenant_key_unique").on(t.tenantId, t.profileKey),
+  index("agent_profiles_tenant_enabled_idx").on(t.tenantId, t.enabled)
+]);
+
+export const agentRuns = pgTable("agent_runs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  workflowRunId: uuid("workflow_run_id").notNull().references(() => workflowRuns.id, { onDelete: "cascade" }),
+  taskId: uuid("task_id").notNull().references(() => workflowTasks.id, { onDelete: "cascade" }),
+  agentProfileId: uuid("agent_profile_id").notNull().references(() => agentProfiles.id),
+  attemptNumber: integer("attempt_number").notNull(),
+  providerId: varchar("provider_id", { length: 100 }),
+  modelId: varchar("model_id", { length: 160 }),
+  status: agentRunStatus("status").notNull().default("queued"),
+  contextHash: varchar("context_hash", { length: 64 }),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  estimatedCostMicros: bigint("estimated_cost_micros", { mode: "number" }).notNull().default(0),
+  outputSummary: text("output_summary"),
+  errorCode: varchar("error_code", { length: 120 }),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (t) => [
+  uniqueIndex("agent_runs_task_attempt_unique").on(t.taskId, t.attemptNumber),
+  index("agent_runs_project_created_idx").on(t.tenantId, t.projectId, t.createdAt)
+]);
+
+export const toolExecutions = pgTable("tool_executions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  agentRunId: uuid("agent_run_id").notNull().references(() => agentRuns.id, { onDelete: "cascade" }),
+  taskId: uuid("task_id").notNull().references(() => workflowTasks.id, { onDelete: "cascade" }),
+  toolName: varchar("tool_name", { length: 120 }).notNull(),
+  permissionScope: varchar("permission_scope", { length: 160 }).notNull(),
+  inputHash: varchar("input_hash", { length: 64 }).notNull(),
+  outputHash: varchar("output_hash", { length: 64 }),
+  status: toolExecutionStatus("status").notNull(),
+  errorCode: varchar("error_code", { length: 120 }),
+  durationMs: integer("duration_ms").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (t) => [
+  index("tool_executions_agent_run_idx").on(t.tenantId, t.agentRunId, t.createdAt)
+]);
+
+/**
+ * Encrypted credential material only. Plaintext secrets are never persisted,
+ * returned from list APIs, attached to agent context, or included in audit data.
+ */
+export const credentials = pgTable("credentials", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  provider: varchar("provider", { length: 100 }).notNull(),
+  displayName: varchar("display_name", { length: 160 }).notNull(),
+  encryptedSecret: text("encrypted_secret").notNull(),
+  iv: varchar("iv", { length: 32 }).notNull(),
+  authTag: varchar("auth_tag", { length: 32 }).notNull(),
+  keyVersion: integer("key_version").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+}, (t) => [
+  index("credentials_tenant_provider_idx").on(t.tenantId, t.provider, t.createdAt)
+]);
+
+export const sandboxRuns = pgTable("sandbox_runs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  taskId: uuid("task_id").notNull().references(() => workflowTasks.id, { onDelete: "cascade" }),
+  agentRunId: uuid("agent_run_id").references(() => agentRuns.id, { onDelete: "set null" }),
+  imageDigest: varchar("image_digest", { length: 255 }).notNull(),
+  command: jsonb("command").$type<string[]>().notNull(),
+  status: sandboxRunStatus("status").notNull().default("queued"),
+  exitCode: integer("exit_code"),
+  outputRef: varchar("output_ref", { length: 512 }),
+  errorCode: varchar("error_code", { length: 120 }),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  durationMs: integer("duration_ms"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (t) => [index("sandbox_runs_task_idx").on(t.tenantId, t.taskId, t.createdAt)]);
