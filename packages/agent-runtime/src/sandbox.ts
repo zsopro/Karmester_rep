@@ -31,12 +31,18 @@ export interface SandboxTransport {
  * Validates an execution request before delegating to an isolated worker.
  * This package never executes user code in the API/agent process.
  */
+function truncateUtf8(value: string, maximumBytes: number): string {
+  const buffer = Buffer.from(value, "utf8");
+  return buffer.byteLength <= maximumBytes ? value : buffer.subarray(0, maximumBytes).toString("utf8");
+}
+
 export class SandboxRunner {
   constructor(
     private readonly transport: SandboxTransport,
     private readonly allowedImageDigests: ReadonlySet<string>,
     private readonly maxTimeoutMs = 120_000,
-    private readonly maxMemoryMb = 2_048
+    private readonly maxMemoryMb = 2_048,
+    private readonly maxOutputBytes = 1_048_576
   ) {}
 
   async run(request: SandboxRequest): Promise<SandboxResult> {
@@ -67,19 +73,28 @@ export class SandboxRunner {
       throw new Error("SANDBOX_NETWORK_ACCESS_NOT_ENABLED");
     }
 
+    if (request.files.length > 100) throw new Error("SANDBOX_FILE_COUNT_LIMIT_EXCEEDED");
+    let totalFileBytes = 0;
     for (const file of request.files) {
       assertSafeRepositoryPath(file.path);
       if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.contentBase64)) {
         throw new Error("INVALID_SANDBOX_FILE_ENCODING");
       }
-      if (Buffer.from(file.contentBase64, "base64").byteLength > 2 * 1024 * 1024) {
-        throw new Error("SANDBOX_FILE_TOO_LARGE");
-      }
+      const fileBytes = Buffer.from(file.contentBase64, "base64").byteLength;
+      if (fileBytes > 2 * 1024 * 1024) throw new Error("SANDBOX_FILE_TOO_LARGE");
+      totalFileBytes += fileBytes;
+      if (totalFileBytes > 10 * 1024 * 1024) throw new Error("SANDBOX_TOTAL_FILE_LIMIT_EXCEEDED");
     }
 
-    return this.transport.executeIsolated({
-      ...request,
-      networkPolicy: "none"
-    });
+    const result = await this.transport.executeIsolated({ ...request, networkPolicy: "none" });
+    const outputLimit = Math.floor(this.maxOutputBytes / 2);
+    const stdout = truncateUtf8(result.stdout, outputLimit);
+    const stderr = truncateUtf8(result.stderr, outputLimit);
+    return {
+      ...result,
+      stdout,
+      stderr,
+      truncated: result.truncated || stdout !== result.stdout || stderr !== result.stderr
+    };
   }
 }
