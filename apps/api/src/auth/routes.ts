@@ -23,35 +23,23 @@ import {
 import {
   authSessionResponseSchema,
   loginRequestSchema,
-  registerRequestSchema
+  registerRequestSchema,
+  inviteMemberRequestSchema
 } from "@karmester/contracts";
 import { hashPassword, verifyPassword } from "./password.js";
 import { createOpaqueToken, hashOpaqueToken, safeHashEqual } from "./token.js";
+import "./context.js";
+import { canAssignRole, requirePermission } from "./policy.js";
 
 const SESSION_COOKIE = "karmester_session";
 const CSRF_COOKIE = "karmester_csrf";
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
-
-interface AuthContext {
-  sessionId: string;
-  userId: string;
-  tenantId: string;
-  tenantName: string;
-  email: string;
-  role: "owner" | "admin" | "developer" | "viewer";
-  csrfTokenHash: string;
-}
 
 interface AuthPluginOptions {
   database: DatabaseRuntime;
   secureCookies: boolean;
 }
 
-declare module "fastify" {
-  interface FastifyRequest {
-    auth: AuthContext | null;
-  }
-}
 
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" &&
@@ -301,6 +289,106 @@ export const authRoutes: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
 
     setSessionCookies(reply, sessionToken, csrfToken, options.secureCookies);
     return reply.code(200).send(response);
+  });
+
+  app.get("/members", {
+    preHandler: [authenticate, requirePermission("members:read")]
+  }, async (request, reply) => {
+    const auth = request.auth;
+    if (!auth) return reply.code(401).send({ error: "unauthorized" });
+
+    return options.database.withTenantScope(auth.tenantId, (scopedDb) =>
+      scopedDb
+        .select({
+          userId: users.id,
+          email: users.email,
+          role: memberships.role,
+          joinedAt: memberships.createdAt
+        })
+        .from(memberships)
+        .innerJoin(users, eq(users.id, memberships.userId))
+        .where(eq(memberships.tenantId, auth.tenantId))
+    );
+  });
+
+  app.post("/members", {
+    preHandler: [authenticate, requirePermission("members:invite")],
+    config: { rateLimit: { max: 20, timeWindow: "1 minute" } }
+  }, async (request, reply) => {
+    const auth = request.auth;
+    if (!auth) return reply.code(401).send({ error: "unauthorized" });
+
+    const csrfCookie = request.cookies[CSRF_COOKIE];
+    const csrfHeader = request.headers["x-csrf-token"];
+    if (
+      !csrfCookie ||
+      typeof csrfHeader !== "string" ||
+      !safeHashEqual(auth.csrfTokenHash, hashOpaqueToken(csrfCookie)) ||
+      !safeHashEqual(auth.csrfTokenHash, hashOpaqueToken(csrfHeader))
+    ) {
+      return reply.code(403).send({ error: "csrf_validation_failed" });
+    }
+
+    const parsed = inviteMemberRequestSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
+    if (!canAssignRole(auth.role, parsed.data.role)) {
+      return reply.code(403).send({ error: "role_assignment_denied" });
+    }
+
+    const [targetUser] = await options.database.db
+      .select({ id: users.id, email: users.email })
+      .from(users)
+      .where(eq(users.email, parsed.data.email))
+      .limit(1);
+
+    if (!targetUser) return reply.code(404).send({ error: "user_not_found" });
+
+    try {
+      const membership = await options.database.withTenantScope(auth.tenantId, async (scopedDb) => {
+        const [existing] = await scopedDb
+          .select({ id: memberships.id })
+          .from(memberships)
+          .where(and(
+            eq(memberships.tenantId, auth.tenantId),
+            eq(memberships.userId, targetUser.id)
+          ))
+          .limit(1);
+
+        if (existing) return null;
+
+        const [created] = await scopedDb.insert(memberships).values({
+          tenantId: auth.tenantId,
+          userId: targetUser.id,
+          role: parsed.data.role
+        }).returning({
+          userId: memberships.userId,
+          role: memberships.role
+        });
+
+        await scopedDb.insert(auditEvents).values({
+          tenantId: auth.tenantId,
+          actorUserId: auth.userId,
+          action: "tenant.member.invited",
+          targetType: "user",
+          targetId: targetUser.id,
+          metadata: { role: parsed.data.role }
+        });
+
+        return created;
+      });
+
+      if (!membership) return reply.code(409).send({ error: "membership_already_exists" });
+      return reply.code(201).send({
+        userId: membership.userId,
+        email: targetUser.email,
+        role: membership.role
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        return reply.code(409).send({ error: "membership_already_exists" });
+      }
+      throw error;
+    }
   });
 
   app.get("/me", { preHandler: authenticate }, async (request, reply) => {
