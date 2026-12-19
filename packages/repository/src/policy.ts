@@ -26,7 +26,7 @@ function validateBranchName(branch: string): void {
     branch.includes("..") ||
     branch.includes("@{") ||
     branch.includes("\\") ||
-    /[\u0000-\u0020~^:?*[]/.test(branch)
+    (/[\u0000-\u0020~^:?*]/.test(branch) || branch.includes("[") || branch.includes("]"))
   ) {
     throw new BranchPolicyError("INVALID_BRANCH");
   }
