@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase, memberships, tenants, users } from "../src/index.js";
 
@@ -39,10 +40,10 @@ describe.skipIf(!database)("PostgreSQL tenant row-level security", () => {
 
     for (const tenantId of [tenantA, tenantB]) {
       await database.withTenantScope(tenantId, async (scopedDb) => {
-        await scopedDb.delete(tenants);
+        await scopedDb.delete(tenants).where(eq(tenants.id, tenantId));
       });
     }
-    await database.db.delete(users);
+    await database.db.delete(users).where(eq(users.id, userId));
     await database.close();
   });
 
