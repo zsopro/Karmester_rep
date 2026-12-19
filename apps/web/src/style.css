@@ -68,3 +68,40 @@
  main[data-page="overview"] .mobile-launchers button:last-child{grid-column:1/-1}
  main[data-page="overview"] footer{display:none}
 }
+
+/* Reference-inspired 3D intelligence network */
+.architecture-orbit{overflow:hidden;background:radial-gradient(ellipse at 50% 35%,#162b4c 0%,#0b1428 48%,#080e1d 100%);box-shadow:inset 0 0 70px #1c4d7a22}
+.architecture-orbit svg{width:100%;min-width:0;display:block}
+.architecture-links path{fill:none;stroke:url(#moduleEdge);stroke-width:2.1;stroke-dasharray:6 9;opacity:.62;animation:brainFlow 7s linear infinite}
+.architecture-links .secondary-link{stroke-width:1;opacity:.2;stroke-dasharray:2 8}
+.orb-core{cursor:pointer}
+.orb-core .orb-title{fill:#e2f5ff;font-size:12px;font-weight:700;letter-spacing:2.2px}
+.orb-core .orb-subtitle{fill:#8faed2;font-size:9px;letter-spacing:.5px}
+.orb-packets circle{fill:#e9fbff;filter:drop-shadow(0 0 7px #37d9ff)}
+.architecture-module{cursor:pointer}
+.architecture-module rect{fill:#101c35;stroke:url(#moduleEdge);stroke-width:1.8;filter:drop-shadow(0 0 9px #35cfff55)}
+.architecture-module:hover rect{fill:#1a2c50;stroke-width:2.8}
+.module-shadow{fill:#050b19;stroke:#4a76a9;stroke-opacity:.55;stroke-width:2}
+.module-icon-bg{fill:#152d51;stroke:#48d9f1;stroke-width:1.5}
+.module-icon{fill:#9eeeff;font-size:18px;font-weight:bold}
+.module-title{fill:#edf5ff;font-size:12px;font-weight:700}
+.module-sub{fill:#9db1ce;font-size:9px}
+.secondary-nodes{cursor:pointer}
+.secondary-nodes circle:first-child{fill:#101d35;stroke:#4389b5;stroke-width:1.5;filter:drop-shadow(0 0 6px #29c8ed55)}
+.secondary-nodes .secondary-dot{fill:#62e8f1;filter:drop-shadow(0 0 6px #35dfff)}
+.secondary-title{fill:#9fb3d0;font-size:8px}
+.architecture-footnote{fill:#647e9f;font-size:8px;letter-spacing:.6px}
+.agent-profile-stats{display:grid;gap:8px;margin:18px 0}
+.profile-activity{margin-top:20px;padding:13px;border:1px solid var(--line);border-radius:10px;background:#ffffff05;color:#dce7fa;font-size:10px}
+.profile-activity p{margin:10px 0;color:#9eb0cc;font-size:9px}
+@media(max-width:620px){
+ .architecture-orbit{border-radius:9px}
+ .architecture-orbit svg{width:100%;height:auto;max-height:58dvh;object-fit:contain}
+ .architecture-orbit .architecture-footnote{font-size:11px}
+ .architecture-orbit .module-title{font-size:15px}
+ .architecture-orbit .module-sub{font-size:11px}
+ .architecture-orbit .secondary-title{font-size:10px}
+ .architecture-orbit .orb-title{font-size:14px}
+ .architecture-orbit .orb-subtitle{font-size:11px}
+ .agent-profile-orb{width:76px;height:76px}
+}
