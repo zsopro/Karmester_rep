@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, inArray, lt, lte } from "drizzle-orm";
 import {
   approvalGates,
+  auditEvents,
   taskAttempts,
   taskDependencies,
   taskOutbox,
