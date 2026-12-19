@@ -10,6 +10,7 @@ import {
 import type {
   FastifyPluginAsync,
   FastifyReply,
+  FastifyRequest,
   preHandlerHookHandler
 } from "fastify";
 import {
@@ -24,12 +25,14 @@ import {
   authSessionResponseSchema,
   loginRequestSchema,
   registerRequestSchema,
-  inviteMemberRequestSchema
+  inviteMemberRequestSchema,
+  changeMemberRoleRequestSchema
 } from "@karmester/contracts";
 import { hashPassword, verifyPassword } from "./password.js";
 import { createOpaqueToken, hashOpaqueToken, safeHashEqual } from "./token.js";
 import "./context.js";
-import { canAssignRole, requirePermission } from "./policy.js";
+import type { AuthContext } from "./context.js";
+import { canAssignRole, canManageMember, requirePermission } from "./policy.js";
 
 const SESSION_COOKIE = "karmester_session";
 const CSRF_COOKIE = "karmester_csrf";
@@ -79,6 +82,18 @@ function clearSessionCookies(
 ): void {
   reply.clearCookie(SESSION_COOKIE, { path: "/", secure, sameSite: "lax" });
   reply.clearCookie(CSRF_COOKIE, { path: "/", secure, sameSite: "lax" });
+}
+
+function hasValidCsrf(request: FastifyRequest, auth: AuthContext): boolean {
+  const csrfCookie = request.cookies[CSRF_COOKIE];
+  const csrfHeader = request.headers["x-csrf-token"];
+
+  return Boolean(
+    csrfCookie &&
+    typeof csrfHeader === "string" &&
+    safeHashEqual(auth.csrfTokenHash, hashOpaqueToken(csrfCookie)) &&
+    safeHashEqual(auth.csrfTokenHash, hashOpaqueToken(csrfHeader))
+  );
 }
 
 export const authRoutes: FastifyPluginAsync<AuthPluginOptions> = async (app, options) => {
@@ -318,14 +333,7 @@ export const authRoutes: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
     const auth = request.auth;
     if (!auth) return reply.code(401).send({ error: "unauthorized" });
 
-    const csrfCookie = request.cookies[CSRF_COOKIE];
-    const csrfHeader = request.headers["x-csrf-token"];
-    if (
-      !csrfCookie ||
-      typeof csrfHeader !== "string" ||
-      !safeHashEqual(auth.csrfTokenHash, hashOpaqueToken(csrfCookie)) ||
-      !safeHashEqual(auth.csrfTokenHash, hashOpaqueToken(csrfHeader))
-    ) {
+    if (!hasValidCsrf(request, auth)) {
       return reply.code(403).send({ error: "csrf_validation_failed" });
     }
 
@@ -391,6 +399,106 @@ export const authRoutes: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
     }
   });
 
+  app.patch<{ Params: { userId: string } }>("/members/:userId/role", {
+    preHandler: [authenticate, requirePermission("members:manage")]
+  }, async (request, reply) => {
+    const auth = request.auth;
+    if (!auth) return reply.code(401).send({ error: "unauthorized" });
+    if (!hasValidCsrf(request, auth)) {
+      return reply.code(403).send({ error: "csrf_validation_failed" });
+    }
+
+    const parsed = changeMemberRoleRequestSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
+    if (!canAssignRole(auth.role, parsed.data.role)) {
+      return reply.code(403).send({ error: "role_assignment_denied" });
+    }
+
+    const result = await options.database.withTenantScope(auth.tenantId, async (scopedDb) => {
+      const [target] = await scopedDb
+        .select({ userId: memberships.userId, role: memberships.role })
+        .from(memberships)
+        .where(and(
+          eq(memberships.tenantId, auth.tenantId),
+          eq(memberships.userId, request.params.userId)
+        ))
+        .limit(1);
+
+      if (!target) return "not_found" as const;
+      if (target.role === "owner") return "owner_protected" as const;
+
+      await scopedDb.update(memberships)
+        .set({ role: parsed.data.role })
+        .where(and(
+          eq(memberships.tenantId, auth.tenantId),
+          eq(memberships.userId, target.userId)
+        ));
+      await scopedDb.insert(auditEvents).values({
+        tenantId: auth.tenantId,
+        actorUserId: auth.userId,
+        action: "tenant.member.role_changed",
+        targetType: "user",
+        targetId: target.userId,
+        metadata: { previousRole: target.role, newRole: parsed.data.role }
+      });
+      return "updated" as const;
+    });
+
+    if (result === "not_found") return reply.code(404).send({ error: "member_not_found" });
+    if (result === "owner_protected") return reply.code(409).send({ error: "owner_transfer_required" });
+    return reply.code(204).send();
+  });
+
+  app.delete<{ Params: { userId: string } }>("/members/:userId", {
+    preHandler: [authenticate, requirePermission("members:manage")]
+  }, async (request, reply) => {
+    const auth = request.auth;
+    if (!auth) return reply.code(401).send({ error: "unauthorized" });
+    if (!hasValidCsrf(request, auth)) {
+      return reply.code(403).send({ error: "csrf_validation_failed" });
+    }
+
+    const result = await options.database.withTenantScope(auth.tenantId, async (scopedDb) => {
+      const [target] = await scopedDb
+        .select({ userId: memberships.userId, role: memberships.role })
+        .from(memberships)
+        .where(and(
+          eq(memberships.tenantId, auth.tenantId),
+          eq(memberships.userId, request.params.userId)
+        ))
+        .limit(1);
+
+      if (!target) return "not_found" as const;
+      if (!canManageMember(auth.role, target.role)) return "forbidden" as const;
+
+      // Revoke all sessions for this tenant membership before removing access.
+      await scopedDb.update(sessions)
+        .set({ revokedAt: new Date() })
+        .where(and(
+          eq(sessions.tenantId, auth.tenantId),
+          eq(sessions.userId, target.userId),
+          isNull(sessions.revokedAt)
+        ));
+      await scopedDb.insert(auditEvents).values({
+        tenantId: auth.tenantId,
+        actorUserId: auth.userId,
+        action: "tenant.member.removed",
+        targetType: "user",
+        targetId: target.userId
+      });
+      await scopedDb.delete(memberships)
+        .where(and(
+          eq(memberships.tenantId, auth.tenantId),
+          eq(memberships.userId, target.userId)
+        ));
+      return "removed" as const;
+    });
+
+    if (result === "not_found") return reply.code(404).send({ error: "member_not_found" });
+    if (result === "forbidden") return reply.code(403).send({ error: "member_removal_denied" });
+    return reply.code(204).send();
+  });
+
   app.get("/me", { preHandler: authenticate }, async (request, reply) => {
     if (!request.auth) return reply.code(401).send({ error: "unauthorized" });
 
@@ -418,14 +526,7 @@ export const authRoutes: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
     const auth = request.auth;
     if (!auth) return reply.code(401).send({ error: "unauthorized" });
 
-    const csrfCookie = request.cookies[CSRF_COOKIE];
-    const csrfHeader = request.headers["x-csrf-token"];
-    if (
-      !csrfCookie ||
-      typeof csrfHeader !== "string" ||
-      !safeHashEqual(auth.csrfTokenHash, hashOpaqueToken(csrfCookie)) ||
-      !safeHashEqual(auth.csrfTokenHash, hashOpaqueToken(csrfHeader))
-    ) {
+    if (!hasValidCsrf(request, auth)) {
       return reply.code(403).send({ error: "csrf_validation_failed" });
     }
 
