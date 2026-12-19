@@ -141,6 +141,7 @@ export default function App() {
             <Settings
               autonomy={autonomy} setAutonomy={setAutonomy}
               criticalApprovals={criticalApprovals} setCriticalApprovals={setCriticalApprovals}
+              approvalAlerts={approvalAlerts} setApprovalAlerts={setApprovalAlerts}
               dailySummary={dailySummary} setDailySummary={setDailySummary}
               taskAlerts={taskAlerts} setTaskAlerts={setTaskAlerts}
               provider={provider} setProvider={setProvider}
@@ -262,6 +263,7 @@ function Toggle({ checked, onChange, label, description }: { checked: boolean; o
 function Settings(props: {
   autonomy: string; setAutonomy: (value: string) => void;
   criticalApprovals: boolean; setCriticalApprovals: (value: boolean) => void;
+  approvalAlerts: boolean; setApprovalAlerts: (value: boolean) => void;
   dailySummary: boolean; setDailySummary: (value: boolean) => void;
   taskAlerts: boolean; setTaskAlerts: (value: boolean) => void;
   provider: string; setProvider: (value: string) => void;
