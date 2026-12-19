@@ -30,7 +30,8 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/karmester
+      DATABASE_URL: postgresql://karmester_app:ci-test-only@127.0.0.1:5432/karmester
+      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/karmester
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,6 +49,9 @@ jobs:
 
       - name: Apply database migrations
         run: pnpm --filter @karmester/database db:migrate
+
+      - name: Provision non-superuser RLS test role
+        run: node packages/database/scripts/provision-test-role.mjs
 
       - name: Typecheck
         run: pnpm typecheck
