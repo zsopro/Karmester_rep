@@ -1,11 +1,14 @@
 # M00 – Fejlesztési alap és platformkeret
 
-**Szakaszazonosító:** M00  
-**Állapot:** IN_PROGRESS  
+**Szakaszazonosító:** M00
+**Állapot:** IN_PROGRESS
 **Cél:** a Karmester későbbi fejlesztéséhez biztonságos, reprodukálható, mérhető és bővíthető fejlesztési alap.
 
 ## M00 határa
 M00 nem valósítja meg a Karmester üzleti funkcióit. A fejlesztési környezetet, architektúra-kereteket, kódminőségi szabályokat, CI-t, konfigurációt és megfigyelhetőségi alapokat készíti elő.
+
+## Elfogadott alapstack
+Az ADR-0001 felhasználói jóváhagyást kapott: TypeScript, pnpm workspaces, React + Vite, Node.js + Fastify, PostgreSQL, Vitest és GitHub Actions. A Drizzle/Prisma, Zod/TypeBox és Redis/BullMQ részletek prototípus alapján véglegesítendők.
 
 ## Feladatok
 
@@ -16,14 +19,15 @@ M00 nem valósítja meg a Karmester üzleti funkcióit. A fejlesztési környeze
 - Elfogadás: minden írási művelet explicit `sajat_1` ágra céloz; mainre nincs írás.
 
 ### TASK-M00-002 – Technológiai döntés és ADR
-- [ ] Frontend/backend/worker technológia kiválasztása.
-- [ ] Adatbázis, migráció, queue és cache kiválasztása.
-- [ ] Tesztelési és build eszközök kiválasztása.
-- [ ] Kritikus prototípusok lefuttatása.
-- Elfogadás: elfogadott ADR és reprodukálható prototípus-bizonyíték.
+- [x] Alap technológiai irány felhasználói jóváhagyása (ADR-0001).
+- [ ] Drizzle vagy Prisma összehasonlító prototípus.
+- [ ] Zod vagy TypeBox összehasonlító prototípus.
+- [ ] PostgreSQL tranzakció, migráció és tenant-scope prototípus.
+- [ ] Worker/queue retry és idempotencia prototípus.
+- Elfogadás: a nyitott döntésekhez reprodukálható bizonyíték és dokumentált döntés tartozik.
 
 ### TASK-M00-003 – Moduláris projektstruktúra
-- [ ] Monorepo vagy több repo döntés.
+- [ ] Monorepo gyökér és workspace-csomagok.
 - [ ] L0–L9 logikai modulok és függőségi irányok leképezése.
 - [ ] Shared package szabályok.
 - Elfogadás: import/függőségi szabályok automatikusan ellenőrizhetők.
@@ -77,4 +81,4 @@ M00 nem valósítja meg a Karmester üzleti funkcióit. A fejlesztési környeze
 - M00 tesztbizonyíték és lezárási jegyzőkönyv.
 
 ## Függőségek
-M00 után M01–M11 szakaszok a roadmap szerint indulhatnak. Az M00-tól független dokumentációs és prototípus-feladatok párhuzamosíthatók, de az üzleti kód a technológiai és projektstruktúra-döntés előtt nem kezdhető meg.
+M00 után M01–M11 szakaszok a roadmap szerint indulhatnak. Az üzleti kód csak a szükséges alapok és modulhatárok ellenőrzése után indul.
