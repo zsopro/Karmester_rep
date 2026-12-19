@@ -86,8 +86,8 @@ export class AgentRuntime {
     let outputTokens = 0;
     let toolCallsExecuted = 0;
     let conversation = context.segments
-      .map((segment) => `[${segment.kind}:${segment.id}]\\n${segment.text}`)
-      .join("\\n\\n");
+      .map((segment) => `[${segment.kind}:${segment.id}]\n${segment.text}`)
+      .join("\n\n");
 
     for (let round = 0; round <= maxToolRounds; round += 1) {
       const response = await provider.generate({
@@ -128,7 +128,8 @@ export class AgentRuntime {
           request.toolPolicy
         );
         toolCallsExecuted += 1;
-        conversation += `\n\n[tool-call:${call.name}]\n${JSON.stringify(toolOutput)}`;
+        const safeToolOutput = redactSecrets(JSON.stringify(toolOutput));
+        conversation += `\n\n[tool-call:${call.name}]\n${safeToolOutput.text}`;
       }
     }
 
