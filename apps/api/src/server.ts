@@ -1,14 +1,21 @@
 import Fastify from "fastify";
+import type { DatabaseRuntime } from "@karmester/database";
+import { authRoutes } from "./auth/routes.js";
+
+export interface CreateServerOptions {
+  /** Database is injected so route tests can run without startup side effects. */
+  database?: DatabaseRuntime;
+  secureCookies?: boolean;
+}
 
 /**
  * Builds the HTTP API without starting a network listener.
  *
- * Keeping construction side-effect-free lets unit and integration tests use
- * Fastify's in-memory inject API. Production startup belongs to index.ts.
- * Register new route modules here; cross-cutting authentication, tenant
- * resolution and request tracing must be installed before protected routes.
+ * Keeping construction side-effect-free lets tests use Fastify's in-memory
+ * inject API. Production startup belongs to index.ts. Authentication routes
+ * are enabled only when the caller provides the database runtime.
  */
-export function createServer() {
+export function createServer(options: CreateServerOptions = {}) {
   const server = Fastify({
     logger: {
       level: process.env.LOG_LEVEL ?? "info"
@@ -22,6 +29,14 @@ export function createServer() {
     status: "ok",
     service: "karmester-api"
   }));
+
+  if (options.database) {
+    server.register(authRoutes, {
+      prefix: "/auth",
+      database: options.database,
+      secureCookies: options.secureCookies ?? false
+    });
+  }
 
   return server;
 }
