@@ -41,9 +41,10 @@ CREATE TABLE IF NOT EXISTS workflow_runs (
   created_at timestamptz NOT NULL DEFAULT now(),
   started_at timestamptz,
   finished_at timestamptz,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (tenant_id, project_id, idempotency_key)
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS workflow_runs_idempotency_unique
+  ON workflow_runs (tenant_id, project_id, idempotency_key);
 CREATE INDEX IF NOT EXISTS workflow_runs_project_created_idx
   ON workflow_runs (tenant_id, project_id, created_at DESC);
 
@@ -60,10 +61,12 @@ CREATE TABLE IF NOT EXISTS workflow_stages (
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   started_at timestamptz,
-  finished_at timestamptz,
-  UNIQUE (workflow_run_id, stage_key),
-  UNIQUE (workflow_run_id, sequence)
+  finished_at timestamptz
 );
+CREATE UNIQUE INDEX IF NOT EXISTS workflow_stages_run_key_unique
+  ON workflow_stages (workflow_run_id, stage_key);
+CREATE UNIQUE INDEX IF NOT EXISTS workflow_stages_run_sequence_unique
+  ON workflow_stages (workflow_run_id, sequence);
 
 CREATE TABLE IF NOT EXISTS workflow_tasks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -90,11 +93,12 @@ CREATE TABLE IF NOT EXISTS workflow_tasks (
   updated_at timestamptz NOT NULL DEFAULT now(),
   started_at timestamptz,
   finished_at timestamptz,
-  UNIQUE (workflow_run_id, task_key),
   CHECK (attempt_count >= 0),
   CHECK (max_attempts >= 1),
   CHECK (timeout_seconds >= 1)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS workflow_tasks_run_key_unique
+  ON workflow_tasks (workflow_run_id, task_key);
 CREATE INDEX IF NOT EXISTS workflow_tasks_ready_idx
   ON workflow_tasks (tenant_id, project_id, workflow_run_id, status, priority);
 
@@ -106,9 +110,10 @@ CREATE TABLE IF NOT EXISTS task_dependencies (
   prerequisite_task_id uuid NOT NULL REFERENCES workflow_tasks(id) ON DELETE CASCADE,
   condition dependency_condition NOT NULL DEFAULT 'success',
   created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (task_id, prerequisite_task_id),
   CHECK (task_id <> prerequisite_task_id)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS task_dependencies_unique
+  ON task_dependencies (task_id, prerequisite_task_id);
 
 CREATE TABLE IF NOT EXISTS task_attempts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -122,9 +127,10 @@ CREATE TABLE IF NOT EXISTS task_attempts (
   ended_at timestamptz,
   error_code varchar(120),
   error_message text,
-  result jsonb,
-  UNIQUE (task_id, attempt_number)
+  result jsonb
 );
+CREATE UNIQUE INDEX IF NOT EXISTS task_attempts_number_unique
+  ON task_attempts (task_id, attempt_number);
 
 CREATE TABLE IF NOT EXISTS approval_gates (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -153,9 +159,10 @@ CREATE TABLE IF NOT EXISTS task_outbox (
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
   status outbox_status NOT NULL DEFAULT 'pending',
   created_at timestamptz NOT NULL DEFAULT now(),
-  published_at timestamptz,
-  UNIQUE (idempotency_key)
+  published_at timestamptz
 );
+CREATE UNIQUE INDEX IF NOT EXISTS task_outbox_idempotency_unique
+  ON task_outbox (idempotency_key);
 CREATE INDEX IF NOT EXISTS task_outbox_pending_idx
   ON task_outbox (status, created_at);
 
