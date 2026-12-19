@@ -142,9 +142,10 @@ CREATE TABLE IF NOT EXISTS specification_versions (
   created_by uuid REFERENCES users(id) ON DELETE SET NULL,
   approved_by uuid REFERENCES users(id) ON DELETE SET NULL,
   approved_at timestamptz,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (tenant_id, project_id, version)
+  created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS specification_versions_project_version_unique
+  ON specification_versions (tenant_id, project_id, version);
 CREATE INDEX IF NOT EXISTS specification_versions_project_status_idx
   ON specification_versions (tenant_id, project_id, status);
 
@@ -156,9 +157,10 @@ CREATE TABLE IF NOT EXISTS execution_states (
   status varchar(40) NOT NULL DEFAULT 'active',
   content jsonb NOT NULL,
   updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (tenant_id, project_id, version)
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS execution_states_project_version_unique
+  ON execution_states (tenant_id, project_id, version);
 
 DO $$
 DECLARE
