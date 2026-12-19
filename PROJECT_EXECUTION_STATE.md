@@ -1,72 +1,57 @@
 # Karmester – Project Execution State
 
-**Dokumentációs verzió:** 0.3.3
-**Projektállapot:** `M00_IMPLEMENTATION_STARTED`
+**Dokumentációs verzió:** 0.4.0
+**Projektállapot:** `M00_IN_PROGRESS`
 **Repository:** `zsopro/Karmester_rep`
 **Aktív ág:** `sajat_1`
 **Main ág:** felhasználói engedély nélkül nem módosítható
 
+## Aktuális végrehajtási tartomány
+A felhasználó jóváhagyta az M00-tól M06 teljes befejezéséig tartó fejlesztést. A részletes task- és elfogadási terv: [M00_M06_EXECUTION_PLAN.md](M00_M06_EXECUTION_PLAN.md).
+
 ## Állapotösszegzés
 - [x] Termékcél és teljes képességirány rögzítve.
 - [x] 10 rétegű logikai célarchitektúra baseline rögzítve.
-- [x] Specifikáció és végrehajtási állapot elkülönítve.
-- [x] Agent/skill/provider/tool felelősségek rögzítve.
-- [x] Adaptív párhuzamosítás és patch-alapú fájlkoordináció rögzítve.
-- [x] Determinisztikus SelfTest és kötelező javítás utáni recheck rögzítve.
-- [x] Pontos, naprakész kommentelés minőségi követelményként rögzítve.
-- [x] Tenantizoláció, sandbox és Credential Broker követelmény rögzítve.
-- [x] Repository és branch szabály rögzítve.
 - [x] ADR-0001 alap technológiai irány felhasználói jóváhagyást kapott.
 - [x] Első pnpm workspace-, API-, frontend- és shared-contract váz létrehozva.
-- [x] GitHub Actions első typecheck és build futása sikeres.
-- [ ] Lockfile-alapú reprodukálható telepítés, lint és tesztpipeline.
-- [ ] M00 technikai prototípusok és nyitott technológiai részletek lezárása.
-- [ ] M00 teljes ellenőrzése és elfogadása.
+- [x] API konstrukció és hálózati indítás szétválasztva.
+- [x] API liveness unit teszt és shared contract tesztek létrehozva.
+- [x] CI typecheck + unit/contract teszt + build ellenőrzésre bővítve.
+- [x] Az új CI-pipeline sikeres.
+- [ ] Lockfile-alapú reprodukálható telepítés.
+- [ ] Lint, konfigurációs validáció, audit/trace/redaction és adatbázis-prototípus.
+- [ ] M00 teljes elfogadása.
+- [ ] M01–M06 megvalósítása és szakaszonkénti elfogadása.
 
-## Aktuális munkaszakasz: M00 – Fejlesztési alap és platformkeret
-Cél: olyan ellenőrizhető fejlesztési környezet kialakítása, amelyben a későbbi rétegek és agentek biztonságosan, egységes szabályok szerint dolgozhatnak.
+## M00 – Fejlesztési alap és platformkeret
 
-### Elfogadott döntés
-- TypeScript + pnpm workspaces monorepo.
-- React + Vite frontend.
-- Node.js + Fastify API.
-- PostgreSQL adatbázis.
-- Zod az első közös szerződéscsomagban; a validációs stratégia összehasonlító prototípusa még nyitott.
-- Vitest tesztkeret; Playwright E2E a megfelelő szakaszban.
-- GitHub Actions CI.
-- Drizzle/Prisma és Redis/BullMQ választás prototípus alapján.
+### Elkészült és igazolt
+- pnpm workspace, React/Vite web, Fastify API és közös Zod contracts.
+- `createServer()` tiszta konstrukciója; importkor nem indul hálózati listener.
+- API liveness teszt: HTTP státusz és válaszszerződés.
+- Shared health contract pozitív és negatív validációs teszt.
+- GitHub Actions: dependency install, typecheck, unit/contract tests, build.
 
-### Első kódolási szelet
-- `apps/web`: React/Vite kezdőfelület és reszponzív alapstílus.
-- `apps/api`: Fastify szerver és `/health/live` liveness végpont.
-- `packages/contracts`: első közös Zod-séma.
-- Gyökérszintű pnpm workspace, TypeScript-alapkonfiguráció és fejlesztői parancsok.
-- GitHub Actions: kezdeti typecheck és build pipeline.
-
-### M00 feladatok
-- [ ] TASK-M00-001 – Repository- és branch policy automatizálási szabályai.
-- [x] TASK-M00-002A – Alap technológiai irány jóváhagyása (ADR-0001).
-- [ ] TASK-M00-002B – Nyitott technológiai részletek prototípusos lezárása.
-- [ ] TASK-M00-003 – Moduláris projektstruktúra és függőségi szabályok; az első workspace-váz elkészült.
-- [ ] TASK-M00-004 – Konfigurációs és környezetkezelési alap; kezdeti .env példa elkészült.
-- [ ] TASK-M00-005 – Lint, typecheck, unit teszt és build pipeline; az első typecheck/build ellenőrzés sikeres.
-- [ ] TASK-M00-006 – Audit, log, trace és hibakezelési konvenció.
-- [ ] TASK-M00-007 – Fejlesztői dokumentáció; az első indítási útmutató elkészült.
-- [ ] TASK-M00-008 – M00 ellenőrző tesztcsomag és elfogadás.
-
-## CI-bizonyíték
+### CI bizonyíték
 - Workflow: `.github/workflows/ci.yml`
-- Sikeres futás: [GitHub Actions run #2](https://github.com/zsopro/Karmester_rep/actions/runs/50477488385)
-- Vizsgált commit: `b5702335ada7b77638c8f84b0f687bc98c3c9adf`
-- Eredmény: dependency install, typecheck és build mind sikeres.
-- A későbbi dokumentációs commitok nem módosították a futtatott alkalmazáskódot.
-- A legutóbbi dokumentációs commitra indított CI futás a lekérdezéskor még `queued` volt.
-- A workflow jelenleg `--no-frozen-lockfile` telepítést használ; a committed lockfile még hiányzik, ezért a reprodukálható telepítés nincs lezárva.
+- Sikeres run: [50478054515](https://github.com/zsopro/Karmester_rep/actions/runs/50478054515)
+- Vizsgált commit: `6a9d05019e56a4833f2d0a401330b128907a36eb`
+- Eredmény: install, typecheck, unit/contract tests és build mind sikeres.
+- A későbbi dokumentációs commitok nem módosították a futtatott kódot.
+- A CI továbbra is `pnpm install --no-frozen-lockfile` parancsot használ; committed lockfile még nincs, ezért a reprodukálható telepítés nyitott.
 
-## Bizonyíték és státusz
-A GitHub fájlmódosítás és commit csak a forráskód repositoryba rögzítését bizonyítja. A fenti sikeres CI-futás a megadott commit typecheck és build eredményét bizonyítja, de nem igazolja a hiányzó lintet, unit/integration teszteket, adatbázis- vagy tenantizolációs prototípusokat.
+### Nyitott M00 feladatok
+- [ ] Lockfile és frozen install.
+- [ ] Lint és formázás.
+- [ ] Központi, Zod-alapú konfigurációs séma és negatív tesztek.
+- [ ] Strukturált log, request/correlation ID, redaction és egységes hibaszerződés.
+- [ ] PostgreSQL, migráció és tranzakciós tenant-scope prototípus.
+- [ ] Queue/worker retry és idempotencia prototípus.
+- [ ] L0–L9 függőségi szabályok és automatizált ellenőrzés.
+- [ ] Tiszta checkout és M00 lezáró ellenőrzés.
 
-Minden teszteredmény konkrét commithez és konfigurációhoz kötendő. Minden automatikus javítás után újraellenőrzés szükséges.
+## M01–M06
+A következő szakaszok még nem tekinthetők implementáltnak. A végrehajtás az M00_M06_EXECUTION_PLAN.md tasklistje és kapui szerint halad. Minden szakasz csak bizonyíték-alapú lezárással léphet tovább.
 
-## Branch biztonság
-Minden fejlesztési írási művelet explicit `sajat_1` célágat használ. A `main` ágra felhasználói engedély nélkül semmilyen írási művelet nem végezhető.
+## Biztonsági és branch szabály
+Minden repository-írás explicit `branch: "sajat_1"` paraméterrel történik. A `main` ágra felhasználói engedély nélkül semmilyen commit, fájlmódosítás, merge vagy ref-módosítás nem végezhető.
