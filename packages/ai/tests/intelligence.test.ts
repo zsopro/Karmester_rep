@@ -47,10 +47,10 @@ describe("model registry and routing", () => {
       outputTokens: 2_000,
       requiredCapabilities: ["reasoning"],
       requireTools: true,
-      maxEstimatedCostMicros: 30_000_000
+      maxEstimatedCostMicros: 40_000
     });
     expect(selected.model.id).toBe("reasoning-large");
-    expect(selected.estimatedCostMicros).toBe(36_000_000);
+    expect(selected.estimatedCostMicros).toBe(36_000);
   });
 
   it("rejects a request when no model satisfies the budget", () => {
