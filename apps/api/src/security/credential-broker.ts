@@ -239,16 +239,8 @@ export class CredentialBroker {
       )).for("update").limit(1);
       if (!row) throw new Error("CREDENTIAL_NOT_AVAILABLE");
 
-      const oldKey = this.keyring.keys.get(row.keyVersion);
       const newKey = this.keyring.keys.get(this.keyring.activeVersion);
-      if (!oldKey || !newKey) throw new Error("CREDENTIAL_KEY_VERSION_UNAVAILABLE");
-
-      const oldSecret = decryptCredentialSecret({
-        ciphertext: row.encryptedSecret,
-        iv: row.iv,
-        authTag: row.authTag,
-        keyVersion: row.keyVersion
-      }, tenantId, row.id, row.provider, oldKey);
+      if (!newKey) throw new Error("CREDENTIAL_KEY_VERSION_UNAVAILABLE");
 
       const replacement = Buffer.from(replacementSecret, "utf8");
       let encrypted: EncryptedCredentialSecret;
@@ -262,7 +254,6 @@ export class CredentialBroker {
           newKey
         );
       } finally {
-        oldSecret.fill(0);
         replacement.fill(0);
       }
 
