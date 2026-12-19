@@ -7,6 +7,9 @@ import {
 export interface GitHubRepositoryIdentity {
   owner: string;
   repository: string;
+  /** Internal broker routing metadata; never included in GitHub URLs. */
+  tenantId?: string;
+  credentialRef?: string;
 }
 
 export interface GitHubTokenResolver {
