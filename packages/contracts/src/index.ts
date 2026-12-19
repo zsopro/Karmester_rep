@@ -120,3 +120,67 @@ export const createConversationRequestSchema = z.object({
 export const updateConversationRequestSchema = z.object({
   status: z.enum(["active", "parked", "closed"])
 });
+
+const workflowStageInputSchema = z.object({
+  key: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(160),
+  sequence: z.number().int().min(1).max(10_000),
+  requiredGate: z.boolean().default(false)
+});
+
+const workflowTaskInputSchema = z.object({
+  key: z.string().trim().min(1).max(120),
+  stageKey: z.string().trim().min(1).max(100),
+  title: z.string().trim().min(1).max(240),
+  description: z.string().max(20_000).default(""),
+  priority: z.number().int().min(0).max(10_000).default(100),
+  maxAttempts: z.number().int().min(1).max(10).default(3),
+  timeoutSeconds: z.number().int().min(1).max(86_400).default(900),
+  budget: z.record(z.unknown()).default({}),
+  input: z.record(z.unknown()).default({})
+});
+
+const workflowDependencyInputSchema = z.object({
+  taskKey: z.string().trim().min(1).max(120),
+  prerequisiteTaskKey: z.string().trim().min(1).max(120),
+  condition: z.enum(["success", "completion"]).default("success")
+});
+
+export const createWorkflowRequestSchema = z.object({
+  idempotencyKey: z.string().trim().min(8).max(160),
+  stages: z.array(workflowStageInputSchema).min(1).max(100),
+  tasks: z.array(workflowTaskInputSchema).min(1).max(500),
+  dependencies: z.array(workflowDependencyInputSchema).max(2_000).default([])
+}).superRefine((value, context) => {
+  const stageKeys = new Set<string>();
+  for (const [index, stage] of value.stages.entries()) {
+    if (stageKeys.has(stage.key)) {
+      context.addIssue({ code: "custom", path: ["stages", index, "key"], message: "Duplicate stage key." });
+    }
+    stageKeys.add(stage.key);
+  }
+
+  const taskKeys = new Set<string>();
+  for (const [index, task] of value.tasks.entries()) {
+    if (taskKeys.has(task.key)) {
+      context.addIssue({ code: "custom", path: ["tasks", index, "key"], message: "Duplicate task key." });
+    }
+    taskKeys.add(task.key);
+    if (!stageKeys.has(task.stageKey)) {
+      context.addIssue({ code: "custom", path: ["tasks", index, "stageKey"], message: "Unknown stage key." });
+    }
+  }
+
+  for (const [index, dependency] of value.dependencies.entries()) {
+    if (!taskKeys.has(dependency.taskKey) || !taskKeys.has(dependency.prerequisiteTaskKey)) {
+      context.addIssue({ code: "custom", path: ["dependencies", index], message: "Dependency references an unknown task." });
+    }
+  }
+});
+
+export const resolveApprovalGateRequestSchema = z.object({
+  decision: z.enum(["approved", "rejected"]),
+  note: z.string().max(5_000).optional()
+});
+
+export type CreateWorkflowRequest = z.infer<typeof createWorkflowRequestSchema>;
