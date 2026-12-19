@@ -15,7 +15,7 @@ export type Permission =
   | "billing:read"
   | "billing:manage"
   | "specification:approve"
-  | "workflow:approve", "credentials:manage"
+  | "workflow:approve"
   | "credentials:manage";
 
 /**
@@ -28,7 +28,7 @@ const ROLE_PERMISSIONS: Record<TenantRole, ReadonlySet<Permission>> = {
     "members:read", "members:invite", "members:manage",
     "project:read", "project:write",
     "repository:read", "repository:write",
-    "audit:read", "billing:read", "billing:manage", "specification:approve", "workflow:approve"
+    "audit:read", "billing:read", "billing:manage", "specification:approve", "workflow:approve", "credentials:manage"
   ]),
   admin: new Set([
     "tenant:read", "tenant:manage",
