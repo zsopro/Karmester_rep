@@ -14,7 +14,8 @@
     "@fastify/rate-limit": "^10.2.1",
     "@karmester/contracts": "workspace:*",
     "@karmester/database": "workspace:*",
-    "fastify": "^5.3.2"
+    "fastify": "^5.3.2",
+    "drizzle-orm": "^0.44.2"
   },
   "devDependencies": {
     "@types/node": "^22.15.3",
