@@ -131,8 +131,8 @@ export class ToolRegistry {
     try {
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeout = setTimeout(() => {
-          controller.abort();
           reject(new ToolExecutionError("TOOL_TIMEOUT"));
+          controller.abort();
         }, tool.timeoutMs);
       });
 
