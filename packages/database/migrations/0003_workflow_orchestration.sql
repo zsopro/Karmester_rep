@@ -158,6 +158,10 @@ CREATE TABLE IF NOT EXISTS task_outbox (
   idempotency_key varchar(180) NOT NULL,
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
   status outbox_status NOT NULL DEFAULT 'pending',
+  attempt_count integer NOT NULL DEFAULT 0,
+  available_at timestamptz NOT NULL DEFAULT now(),
+  lease_owner varchar(160),
+  lease_expires_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   published_at timestamptz
 );
