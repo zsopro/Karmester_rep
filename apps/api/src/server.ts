@@ -10,6 +10,7 @@ import { workflowRoutes } from "./workflows/routes.js";
 import { repositoryRoutes } from "./repositories/routes.js";
 import { credentialRoutes } from "./security/credential-routes.js";
 import { BrokerBackedGitHubTokenResolver } from "./security/github-token-resolver.js";
+import { agentRoutes } from "./agents/routes.js";
 
 export interface CreateServerOptions {
   /** Database is injected so route tests can run without startup side effects. */
@@ -74,6 +75,11 @@ export function createServer(options: CreateServerOptions = {}) {
       database: options.database,
       secureCookies,
       broker: options.credentialBroker
+    });
+    server.register(agentRoutes, {
+      prefix: "/agents",
+      database: options.database,
+      secureCookies
     });
   }
 
