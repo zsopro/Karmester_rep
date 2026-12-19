@@ -252,6 +252,7 @@ export const workflowTasks = pgTable("workflow_tasks", {
   attemptCount: integer("attempt_count").notNull().default(0),
   maxAttempts: integer("max_attempts").notNull().default(3),
   timeoutSeconds: integer("timeout_seconds").notNull().default(900),
+  availableAt: timestamp("available_at", { withTimezone: true }).defaultNow().notNull(),
   budget: jsonb("budget").$type<Record<string, unknown>>().notNull().default({}),
   input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
   result: jsonb("result").$type<Record<string, unknown>>(),
