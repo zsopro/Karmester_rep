@@ -69,3 +69,45 @@ export const changeMemberRoleRequestSchema = z.object({
 });
 
 export type ChangeMemberRoleRequest = z.infer<typeof changeMemberRoleRequestSchema>;
+
+export const createProjectRequestSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  slug: z.string().trim().toLowerCase().min(3).max(100)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  description: z.string().max(10_000).default("")
+});
+
+export const createProjectSourceRequestSchema = z.object({
+  sourceType: z.enum(["conversation", "file", "manual", "repository", "external"]),
+  title: z.string().trim().min(1).max(240),
+  content: z.string().max(2_000_000).default(""),
+  sourceUri: z.string().url().max(2_000).optional(),
+  externalId: z.string().max(255).optional()
+});
+
+export const createKnowledgeItemRequestSchema = z.object({
+  kind: z.enum(["idea", "decision", "requirement", "risk"]),
+  title: z.string().trim().min(1).max(240),
+  content: z.string().trim().min(1).max(100_000),
+  sourceId: z.string().uuid().optional(),
+  sourceExcerpt: z.string().max(10_000).optional(),
+  confidence: z.number().min(0).max(1).optional()
+});
+
+export const knowledgeDecisionRequestSchema = z.object({
+  status: z.enum(["accepted", "rejected", "deferred"])
+});
+
+export const createSpecificationRequestSchema = z.object({
+  content: z.record(z.unknown())
+});
+
+export const updateFocusStateRequestSchema = z.object({
+  status: z.enum(["active", "parked", "closed"]),
+  currentTopic: z.string().trim().max(240).optional(),
+  conversationId: z.string().uuid().optional()
+});
+
+export type CreateProjectRequest = z.infer<typeof createProjectRequestSchema>;
+export type CreateProjectSourceRequest = z.infer<typeof createProjectSourceRequestSchema>;
+export type CreateKnowledgeItemRequest = z.infer<typeof createKnowledgeItemRequestSchema>;
