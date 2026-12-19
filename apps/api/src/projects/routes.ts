@@ -493,19 +493,16 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
         lastActivityAt: now
       };
 
-      if (existing) {
-        const [updated] = await db.update(sessionStates).set(values)
-          .where(eq(sessionStates.id, existing.id)).returning();
-        return updated;
-      }
-
-      const [created] = await db.insert(sessionStates).values({
+      const [state] = await db.insert(sessionStates).values({
         tenantId: auth.tenantId,
         projectId: project.id,
         userId: auth.userId,
         ...values
+      }).onConflictDoUpdate({
+        target: [sessionStates.tenantId, sessionStates.projectId, sessionStates.userId],
+        set: values
       }).returning();
-      return created;
+      return state;
     });
 
     if (!result) return reply.code(404).send({ error: "project_not_found" });
