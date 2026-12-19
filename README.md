@@ -10,7 +10,9 @@ AI-modellfüggetlen, többprojektet kezelő fejlesztésirányító és fejleszt�
 - **Main:** felhasználói kifejezett engedély nélkül nem módosítható.
 
 ## Interaktív demó
-Az első böngészős demófelület a `sajat_1` ágon érhető el. A képernyők, a beállítások és az információs ablakok kipróbálhatók; az adatok jelenleg szemléltető jellegűek. Lásd a [Demó használati útmutatót](DEMO_GUIDE.md).
+**Élő demó:** https://zsopro.github.io/Karmester_rep/
+
+A demó a `sajat_1` ágról automatikusan épül és publikálódik GitHub Pages segítségével. A képernyők, a beállítások és az információs ablakok kipróbálhatók; az adatok jelenleg szemléltető jellegűek. Lásd a [Demó használati útmutatót](DEMO_GUIDE.md).
 
 ## Technológiai alap
 Az ADR-0001 jóváhagyott iránya: TypeScript, pnpm workspaces, React + Vite, Node.js + Fastify, PostgreSQL, Vitest és GitHub Actions. A Drizzle/Prisma, Zod/TypeBox és Redis/BullMQ részleteket célzott prototípusokkal véglegesítjük.
