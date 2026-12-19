@@ -10,6 +10,15 @@ M00 nem valósítja meg a Karmester üzleti funkcióit. A fejlesztési környeze
 ## Elfogadott alapstack
 Az ADR-0001 felhasználói jóváhagyást kapott: TypeScript, pnpm workspaces, React + Vite, Node.js + Fastify, PostgreSQL, Vitest és GitHub Actions. A Drizzle/Prisma, Zod/TypeBox és Redis/BullMQ részletek prototípus alapján véglegesítendők.
 
+## Első megvalósítási szelet
+- [x] pnpm workspaces gyökérkonfiguráció és közös TypeScript-alapkonfiguráció.
+- [x] `apps/web` – React + Vite kezdőalkalmazás.
+- [x] `apps/api` – Fastify API és liveness végpont.
+- [x] `packages/contracts` – első közös Zod-séma.
+- [x] Kezdeti GitHub Actions typecheck/build workflow.
+- [ ] Lockfile és tiszta checkoutból reprodukálható telepítés.
+- [ ] CI tényleges sikeres futása.
+
 ## Feladatok
 
 ### TASK-M00-001 – Repository- és branch policy
@@ -27,23 +36,26 @@ Az ADR-0001 felhasználói jóváhagyást kapott: TypeScript, pnpm workspaces, R
 - Elfogadás: a nyitott döntésekhez reprodukálható bizonyíték és dokumentált döntés tartozik.
 
 ### TASK-M00-003 – Moduláris projektstruktúra
-- [ ] Monorepo gyökér és workspace-csomagok.
+- [x] Monorepo gyökér és kezdeti workspace-csomagok.
 - [ ] L0–L9 logikai modulok és függőségi irányok leképezése.
-- [ ] Shared package szabályok.
+- [x] Első shared contracts package.
+- [ ] Import/függőségi szabályok automatikus ellenőrzése.
 - Elfogadás: import/függőségi szabályok automatikusan ellenőrizhetők.
 
 ### TASK-M00-004 – Konfiguráció és környezet
-- [ ] Környezetenkénti konfiguráció.
-- [ ] Sémavalidáció és biztonságos alapértékek.
+- [x] Alap API környezeti változók mintafájlja.
+- [ ] Környezetenkénti konfiguráció és sémavalidáció.
 - [ ] Secret reference, nem nyers secret.
-- [ ] Lokális fejlesztői környezet dokumentálása.
+- [ ] Lokális fejlesztői környezet teljes dokumentálása és tiszta checkout tesztje.
 - Elfogadás: hiányos/hibás konfiguráció induláskor egyértelmű hibát ad; titok nem kerül logba.
 
 ### TASK-M00-005 – CI, lint, typecheck, test és build
+- [x] Kezdeti GitHub Actions workflow létrehozása.
 - [ ] Formázás és lint.
-- [ ] Statikus típusellenőrzés.
+- [ ] Statikus típusellenőrzés sikeres CI-futtatással igazolva.
 - [ ] Unit teszt és integrációs teszt keret.
-- [ ] Build és artefaktum ellenőrzés.
+- [ ] Build sikeres CI-futtatással igazolva.
+- [ ] Lockfile-alapú reprodukálható telepítés.
 - [ ] Branch-scope ellenőrzés.
 - Elfogadás: tiszta checkoutból egy dokumentált paranccsal lefutó pipeline.
 
@@ -58,7 +70,7 @@ Az ADR-0001 felhasználói jóváhagyást kapott: TypeScript, pnpm workspaces, R
 ### TASK-M00-007 – Fejlesztői dokumentáció
 - [x] Fejlesztési szabályzat.
 - [x] Branch policy.
-- [ ] Telepítés és lokális indítás.
+- [x] Kezdeti telepítési és indítási parancsok.
 - [ ] Modul- és kódkommentelési útmutató.
 - Elfogadás: új fejlesztő a dokumentációból reprodukálhatóan el tudja indítani a projektet.
 
