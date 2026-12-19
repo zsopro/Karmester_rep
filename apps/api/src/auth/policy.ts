@@ -29,7 +29,7 @@ const ROLE_PERMISSIONS: Record<TenantRole, ReadonlySet<Permission>> = {
   ]),
   admin: new Set([
     "tenant:read", "tenant:manage",
-    "members:read", "members:invite",
+    "members:read", "members:invite", "members:manage",
     "project:read", "project:write",
     "repository:read", "repository:write",
     "audit:read", "billing:read"
@@ -68,4 +68,12 @@ export function requirePermission(permission: Permission): preHandlerHookHandler
       return reply.code(403).send({ error: "permission_denied" });
     }
   };
+}
+
+/** Admins may manage ordinary members; owner membership is protected. */
+export function canManageMember(actor: TenantRole, target: TenantRole): boolean {
+  if (target === "owner") return false;
+  if (actor === "owner") return true;
+  if (actor === "admin") return target === "developer" || target === "viewer";
+  return false;
 }
