@@ -130,9 +130,8 @@ export class ToolRegistry {
     const controller = new AbortController();
     let timeout: ReturnType<typeof setTimeout> | undefined;
 
-    const onParentAbort = () => controller.abort();
+    let onParentAbort: (() => void) | undefined;
     if (context.signal?.aborted) throw new ToolExecutionError("TOOL_CANCELLED");
-    context.signal?.addEventListener("abort", onParentAbort, { once: true });
 
     try {
       const timeoutPromise = new Promise<never>((_, reject) => {
@@ -143,10 +142,11 @@ export class ToolRegistry {
       });
 
       const cancellationPromise = new Promise<never>((_, reject) => {
-        context.signal?.addEventListener("abort", () => {
+        onParentAbort = () => {
           controller.abort();
           reject(new ToolExecutionError("TOOL_CANCELLED"));
-        }, { once: true });
+        };
+        context.signal?.addEventListener("abort", onParentAbort, { once: true });
       });
       const executionPromise = Promise.resolve().then(() =>
         tool.execute(parsed.data, context, controller.signal)
@@ -180,7 +180,7 @@ export class ToolRegistry {
       throw new ToolExecutionError("TOOL_EXECUTION_FAILED");
     } finally {
       if (timeout) clearTimeout(timeout);
-      context.signal?.removeEventListener("abort", onParentAbort);
+      if (onParentAbort) context.signal?.removeEventListener("abort", onParentAbort);
     }
   }
 }
