@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
 import {
-  auditEvents, projects, taskDependencies, taskOutbox, workflowRuns,
+  approvalGates, auditEvents, projects, taskDependencies, taskOutbox, workflowRuns,
   workflowStages, workflowTasks, type DatabaseRuntime
 } from "@karmester/database";
 import { createWorkflowRequestSchema, resolveApprovalGateRequestSchema } from "@karmester/contracts";
@@ -203,7 +203,9 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
       const dependencies = taskIds.length
         ? await db.select().from(taskDependencies).where(inArray(taskDependencies.taskId, taskIds))
         : [];
-      return { run, stages, tasks, dependencies };
+      const gates = await db.select().from(approvalGates)
+        .where(eq(approvalGates.workflowRunId, run.id));
+      return { run, stages, tasks, dependencies, gates };
     });
 
     if (!result) return reply.code(404).send({ error: "workflow_not_found" });
