@@ -7,6 +7,7 @@ export interface ModelGenerationRequest {
   maxOutputTokens: number;
   temperature?: number;
   responseFormat?: "text" | "json";
+  signal?: AbortSignal;
 }
 
 export interface ModelGenerationResult {
