@@ -5,10 +5,11 @@ import {
   auditEvents, projects, taskDependencies, taskOutbox, workflowRuns,
   workflowStages, workflowTasks, type DatabaseRuntime
 } from "@karmester/database";
-import { createWorkflowRequestSchema } from "@karmester/contracts";
+import { createWorkflowRequestSchema, resolveApprovalGateRequestSchema } from "@karmester/contracts";
 import { findReadyNodes, validateDag } from "@karmester/planning";
 import { createAuthenticate, hasValidCsrf } from "../auth/guards.js";
 import { requirePermission } from "../auth/policy.js";
+import { resolveApprovalGate } from "./engine.js";
 import "../auth/context.js";
 
 interface WorkflowPluginOptions {
@@ -306,6 +307,35 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
     if (!run) return reply.code(409).send({ error: "workflow_not_pauseable" });
     return run;
   });
+
+
+  app.post<{ Params: { projectId: string; runId: string; gateId: string } }>(
+    "/:projectId/workflows/:runId/gates/:gateId/resolve",
+    { preHandler: [authenticate, requirePermission("workflow:approve")] },
+    async (request, reply) => {
+      const auth = request.auth;
+      if (!auth) return reply.code(401).send({ error: "unauthorized" });
+      if (!isUuid(request.params.projectId) || !isUuid(request.params.runId) || !isUuid(request.params.gateId)) {
+        return reply.code(400).send({ error: "invalid_identifier" });
+      }
+      if (!hasValidCsrf(request, auth)) return csrfFailure(reply);
+
+      const parsed = resolveApprovalGateRequestSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: "invalid_gate_decision" });
+
+      const result = await resolveApprovalGate(
+        options.database,
+        auth.tenantId,
+        request.params.gateId,
+        auth.userId,
+        parsed.data.decision,
+        parsed.data.note ?? ""
+      );
+      if (result === "not_found") return reply.code(404).send({ error: "approval_gate_not_found" });
+      if (result === "already_resolved") return reply.code(409).send({ error: "approval_gate_already_resolved" });
+      return reply.code(200).send({ status: "resolved", decision: parsed.data.decision });
+    }
+  );
 
   app.post<{ Params: { projectId: string; runId: string } }>("/:projectId/workflows/:runId/cancel", {
     preHandler: [authenticate, requirePermission("project:write")]
