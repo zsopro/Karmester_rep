@@ -1,6 +1,6 @@
 import {
   jsonb, pgEnum, pgTable, timestamp, uniqueIndex, index, uuid, varchar,
-  text, integer, real
+  text, integer, real, boolean
 } from "drizzle-orm/pg-core";
 
 export const membershipRole = pgEnum("membership_role", ["owner", "admin", "developer", "viewer"]);
@@ -183,3 +183,144 @@ export const executionStates = pgTable("execution_states", {
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
 }, (t) => [uniqueIndex("execution_states_project_version_unique").on(t.tenantId, t.projectId, t.version)]);
+
+export const workflowStatus = pgEnum("workflow_status", [
+  "draft", "queued", "running", "paused", "awaiting_approval", "completed", "failed", "cancelled"
+]);
+export const workflowStageStatus = pgEnum("workflow_stage_status", [
+  "pending", "ready", "running", "blocked", "awaiting_approval", "completed", "failed", "cancelled", "skipped"
+]);
+export const workflowTaskStatus = pgEnum("workflow_task_status", [
+  "pending", "ready", "running", "blocked", "awaiting_approval", "completed", "failed", "cancelled", "skipped"
+]);
+export const dependencyCondition = pgEnum("dependency_condition", ["success", "completion"]);
+export const approvalGateStatus = pgEnum("approval_gate_status", ["pending", "approved", "rejected", "expired", "cancelled"]);
+export const outboxStatus = pgEnum("outbox_status", ["pending", "published", "failed"]);
+
+/**
+ * A workflow run is an immutable plan snapshot plus mutable execution status.
+ * The idempotency key prevents duplicate runs when clients retry requests.
+ */
+export const workflowRuns = pgTable("workflow_runs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  planVersion: integer("plan_version").notNull().default(1),
+  status: workflowStatus("status").notNull().default("draft"),
+  idempotencyKey: varchar("idempotency_key", { length: 160 }).notNull(),
+  requestedBy: uuid("requested_by").notNull().references(() => users.id),
+  inputSnapshot: jsonb("input_snapshot").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+}, (t) => [
+  uniqueIndex("workflow_runs_idempotency_unique").on(t.tenantId, t.projectId, t.idempotencyKey),
+  index("workflow_runs_project_created_idx").on(t.tenantId, t.projectId, t.createdAt)
+]);
+
+export const workflowStages = pgTable("workflow_stages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  workflowRunId: uuid("workflow_run_id").notNull().references(() => workflowRuns.id, { onDelete: "cascade" }),
+  stageKey: varchar("stage_key", { length: 100 }).notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  sequence: integer("sequence").notNull(),
+  status: workflowStageStatus("status").notNull().default("pending"),
+  requiredGate: boolean("required_gate").notNull().default(false),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true })
+}, (t) => [
+  uniqueIndex("workflow_stages_run_key_unique").on(t.workflowRunId, t.stageKey),
+  uniqueIndex("workflow_stages_run_sequence_unique").on(t.workflowRunId, t.sequence)
+]);
+
+export const workflowTasks = pgTable("workflow_tasks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  workflowRunId: uuid("workflow_run_id").notNull().references(() => workflowRuns.id, { onDelete: "cascade" }),
+  stageId: uuid("stage_id").notNull().references(() => workflowStages.id, { onDelete: "cascade" }),
+  taskKey: varchar("task_key", { length: 120 }).notNull(),
+  title: varchar("title", { length: 240 }).notNull(),
+  description: text("description").notNull().default(""),
+  status: workflowTaskStatus("status").notNull().default("pending"),
+  priority: integer("priority").notNull().default(100),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(3),
+  timeoutSeconds: integer("timeout_seconds").notNull().default(900),
+  budget: jsonb("budget").$type<Record<string, unknown>>().notNull().default({}),
+  input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
+  result: jsonb("result").$type<Record<string, unknown>>(),
+  leaseOwner: varchar("lease_owner", { length: 160 }),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+  heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+  version: integer("version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true })
+}, (t) => [
+  uniqueIndex("workflow_tasks_run_key_unique").on(t.workflowRunId, t.taskKey),
+  index("workflow_tasks_ready_idx").on(t.tenantId, t.projectId, t.workflowRunId, t.status, t.priority)
+]);
+
+export const taskDependencies = pgTable("task_dependencies", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  taskId: uuid("task_id").notNull().references(() => workflowTasks.id, { onDelete: "cascade" }),
+  prerequisiteTaskId: uuid("prerequisite_task_id").notNull().references(() => workflowTasks.id, { onDelete: "cascade" }),
+  condition: dependencyCondition("condition").notNull().default("success"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (t) => [uniqueIndex("task_dependencies_unique").on(t.taskId, t.prerequisiteTaskId)]);
+
+export const taskAttempts = pgTable("task_attempts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  taskId: uuid("task_id").notNull().references(() => workflowTasks.id, { onDelete: "cascade" }),
+  attemptNumber: integer("attempt_number").notNull(),
+  status: workflowTaskStatus("status").notNull(),
+  workerId: varchar("worker_id", { length: 160 }),
+  startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  errorCode: varchar("error_code", { length: 120 }),
+  errorMessage: text("error_message"),
+  result: jsonb("result").$type<Record<string, unknown>>()
+}, (t) => [uniqueIndex("task_attempts_number_unique").on(t.taskId, t.attemptNumber)]);
+
+export const approvalGates = pgTable("approval_gates", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  workflowRunId: uuid("workflow_run_id").notNull().references(() => workflowRuns.id, { onDelete: "cascade" }),
+  stageId: uuid("stage_id").references(() => workflowStages.id, { onDelete: "cascade" }),
+  taskId: uuid("task_id").references(() => workflowTasks.id, { onDelete: "cascade" }),
+  gateType: varchar("gate_type", { length: 80 }).notNull(),
+  status: approvalGateStatus("status").notNull().default("pending"),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+  resolutionNote: text("resolution_note"),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).defaultNow().notNull(),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true })
+});
+
+export const taskOutbox = pgTable("task_outbox", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  taskId: uuid("task_id").notNull().references(() => workflowTasks.id, { onDelete: "cascade" }),
+  eventType: varchar("event_type", { length: 100 }).notNull(),
+  idempotencyKey: varchar("idempotency_key", { length: 180 }).notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  status: outboxStatus("status").notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  publishedAt: timestamp("published_at", { withTimezone: true })
+}, (t) => [
+  uniqueIndex("task_outbox_idempotency_unique").on(t.idempotencyKey),
+  index("task_outbox_pending_idx").on(t.status, t.createdAt)
+]);
