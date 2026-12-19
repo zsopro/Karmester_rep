@@ -1,9 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
 import {
   auditEvents,
-  conversations,
   executionStates,
   knowledgeItems,
   projectSources,
@@ -48,7 +47,7 @@ function canonicalJson(value: unknown): string {
       `${JSON.stringify(key)}:${canonicalJson(record[key])}`
     ).join(",")}}`;
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? "null";
 }
 
 function csrfFailure(reply: import("fastify").FastifyReply) {
@@ -337,7 +336,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
 
     const checksum = createHash("sha256").update(canonicalJson(parsed.data.content)).digest("hex");
     const result = await options.database.withTenantScope(auth.tenantId, async (db) => {
-      const [project] = await db.execute(sql`SELECT id FROM projects WHERE id = ${request.params.projectId} FOR UPDATE`);
+      const [project] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, request.params.projectId)).for("update").limit(1);
       if (!project) return null;
 
       const [latest] = await db.select({ version: specificationVersions.version })
@@ -398,7 +397,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectPluginOptions> = async (ap
     if (!Number.isSafeInteger(version) || version < 1) return reply.code(400).send({ error: "invalid_version" });
 
     const result = await options.database.withTenantScope(auth.tenantId, async (db) => {
-      const [project] = await db.execute(sql`SELECT id FROM projects WHERE id = ${request.params.projectId} FOR UPDATE`);
+      const [project] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, request.params.projectId)).for("update").limit(1);
       if (!project) return "project_missing" as const;
 
       const [target] = await db.select().from(specificationVersions).where(and(
