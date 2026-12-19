@@ -221,3 +221,24 @@ export const createCredentialRequestSchema = z.object({
 export const rotateCredentialRequestSchema = z.object({
   secret: z.string().min(1).max(20_000)
 });
+
+export const createAgentProfileRequestSchema = z.object({
+  profileKey: z.string().trim().min(2).max(100).regex(/^[a-z][a-z0-9-]+$/),
+  name: z.string().trim().min(1).max(160),
+  description: z.string().max(5_000).default(""),
+  capabilities: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  allowedTools: z.array(z.string().trim().min(1).max(120)).max(200).default([]),
+  permissionScopes: z.array(z.string().trim().min(1).max(160)).max(200).default([]),
+  allowedProviders: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
+  contextBudgetTokens: z.number().int().min(1_000).max(500_000).default(32_000),
+  outputTokens: z.number().int().min(128).max(64_000).default(4_000),
+  maxEstimatedCostMicros: z.number().int().min(0).optional(),
+  maxParallelTasks: z.number().int().min(1).max(100).default(1),
+  requireStructuredOutput: z.boolean().default(false),
+  allowSideEffects: z.boolean().default(false),
+  enabled: z.boolean().default(true)
+});
+
+export const updateAgentProfileRequestSchema = createAgentProfileRequestSchema.partial().omit({
+  profileKey: true
+});
