@@ -410,3 +410,83 @@ export async function recoverExpiredLeases(
     return { recovered, exhausted };
   });
 }
+
+
+export type ApprovalDecision = "approved" | "rejected";
+
+/** Resolves a stage gate and atomically releases the next stage or fails the run. */
+export async function resolveApprovalGate(
+  database: DatabaseRuntime,
+  tenantId: string,
+  gateId: string,
+  userId: string,
+  decision: ApprovalDecision,
+  note = ""
+): Promise<"resolved" | "not_found" | "already_resolved"> {
+  return database.withTenantScope(tenantId, async (db) => {
+    const [gate] = await db.select().from(approvalGates).where(and(
+      eq(approvalGates.id, gateId),
+      eq(approvalGates.tenantId, tenantId)
+    )).for("update").limit(1);
+    if (!gate) return "not_found";
+    if (gate.status !== "pending" || !gate.stageId) return "already_resolved";
+
+    const now = new Date();
+    await db.update(approvalGates).set({
+      status: decision,
+      resolvedBy: userId,
+      resolutionNote: note.slice(0, 5_000),
+      resolvedAt: now
+    }).where(eq(approvalGates.id, gate.id));
+
+    if (decision === "rejected") {
+      await db.update(workflowStages).set({ status: "failed", finishedAt: now })
+        .where(eq(workflowStages.id, gate.stageId));
+      await db.update(workflowRuns).set({
+        status: "failed",
+        finishedAt: now,
+        updatedAt: now
+      }).where(eq(workflowRuns.id, gate.workflowRunId));
+    } else {
+      const [stage] = await db.select().from(workflowStages)
+        .where(eq(workflowStages.id, gate.stageId)).limit(1);
+      if (!stage) return "not_found";
+
+      await db.update(workflowStages).set({ status: "completed", finishedAt: now })
+        .where(eq(workflowStages.id, stage.id));
+
+      const stages = await db.select().from(workflowStages)
+        .where(eq(workflowStages.workflowRunId, gate.workflowRunId))
+        .orderBy(asc(workflowStages.sequence));
+      const nextStage = stages.find((item) => item.sequence > stage.sequence);
+
+      if (!nextStage) {
+        await db.update(workflowRuns).set({
+          status: "completed",
+          finishedAt: now,
+          updatedAt: now
+        }).where(eq(workflowRuns.id, gate.workflowRunId));
+      } else {
+        await db.update(workflowStages).set({ status: "ready" })
+          .where(eq(workflowStages.id, nextStage.id));
+        const readyIds = await releaseReadyTasks(db, nextStage.id);
+        await db.update(workflowRuns).set({
+          status: readyIds.length > 0 ? "queued" : "failed",
+          finishedAt: readyIds.length > 0 ? null : now,
+          updatedAt: now
+        }).where(eq(workflowRuns.id, gate.workflowRunId));
+      }
+    }
+
+    await db.insert(auditEvents).values({
+      tenantId,
+      actorUserId: userId,
+      action: `workflow.approval_gate.${decision}`,
+      targetType: "approval_gate",
+      targetId: gate.id,
+      metadata: { workflowRunId: gate.workflowRunId, stageId: gate.stageId }
+    });
+
+    return "resolved";
+  });
+}
