@@ -85,10 +85,9 @@ export class AgentRuntime {
     let inputTokens = 0;
     let outputTokens = 0;
     let toolCallsExecuted = 0;
-    let conversation = [
-      ...context.segments.map((segment) => `[${segment.kind}:${segment.id}]\n${segment.text}`),
-      `[task]\n${request.taskInstruction}`
-    ].join("\n\n");
+    let conversation = context.segments
+      .map((segment) => `[${segment.kind}:${segment.id}]\\n${segment.text}`)
+      .join("\\n\\n");
 
     for (let round = 0; round <= maxToolRounds; round += 1) {
       const response = await provider.generate({
