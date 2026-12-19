@@ -48,13 +48,23 @@ export class SkillRegistry {
   resolve(id: string, version: string): SkillManifest {
     const manifest = this.manifests.get(`${id}@${version}`);
     if (!manifest) throw new Error("SKILL_VERSION_NOT_FOUND");
-    return { ...manifest };
+    return {
+      ...manifest,
+      requiredCapabilities: [...manifest.requiredCapabilities],
+      allowedTools: [...manifest.allowedTools],
+      permissionScopes: [...manifest.permissionScopes]
+    };
   }
 
   list(): SkillManifest[] {
     return [...this.manifests.values()]
       .sort((a, b) => a.id.localeCompare(b.id) || a.version.localeCompare(b.version))
-      .map((manifest) => ({ ...manifest }));
+      .map((manifest) => ({
+        ...manifest,
+        requiredCapabilities: [...manifest.requiredCapabilities],
+        allowedTools: [...manifest.allowedTools],
+        permissionScopes: [...manifest.permissionScopes]
+      }));
   }
 }
 
