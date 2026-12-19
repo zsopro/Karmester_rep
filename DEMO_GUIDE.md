@@ -36,7 +36,7 @@ pnpm install
 pnpm dev:web
 ```
 
-A Vite fejlesztői szerver alapértelmezett címe: http://127.0.0.1:5173
+A Vite fejlesztői szerver címe: http://127.0.0.1:5173/Karmester_rep/
 
 ## Következő integrációs lépések
 
