@@ -4,93 +4,79 @@
 **Állapot:** IN_PROGRESS
 **Cél:** a Karmester későbbi fejlesztéséhez biztonságos, reprodukálható, mérhető és bővíthető fejlesztési alap.
 
-## M00 határa
-M00 nem valósítja meg a Karmester üzleti funkcióit. A fejlesztési környezetet, architektúra-kereteket, kódminőségi szabályokat, CI-t, konfigurációt és megfigyelhetőségi alapokat készíti elő.
-
 ## Elfogadott alapstack
-Az ADR-0001 felhasználói jóváhagyást kapott: TypeScript, pnpm workspaces, React + Vite, Node.js + Fastify, PostgreSQL, Vitest és GitHub Actions. A Drizzle/Prisma, Zod/TypeBox és Redis/BullMQ részletek prototípus alapján véglegesítendők.
+Az ADR-0001 felhasználói jóváhagyást kapott: TypeScript, pnpm workspaces, React + Vite, Node.js + Fastify, PostgreSQL, Vitest és GitHub Actions. A még nyitott technológiai részletek külön prototípussal és döntési jegyzőkönyvvel zárhatók le.
 
-## Első megvalósítási szelet
+## Elkészült első megvalósítási szelet
 - [x] pnpm workspaces gyökérkonfiguráció és közös TypeScript-alapkonfiguráció.
 - [x] `apps/web` – React + Vite kezdőalkalmazás.
 - [x] `apps/api` – Fastify API és liveness végpont.
 - [x] `packages/contracts` – első közös Zod-séma.
-- [x] Kezdeti GitHub Actions workflow létrehozása.
-- [x] Első CI-futás: dependency install, typecheck és build sikeres.
-- [ ] Lockfile és tiszta checkoutból reprodukálható telepítés.
+- [x] API konstrukció és bootstrap szétválasztása: a teszt nem indít hálózati listenert.
+- [x] API liveness unit teszt.
+- [x] Shared health contract pozitív és negatív teszt.
+- [x] CI: dependency install, typecheck, unit/contract tests, build.
+- [ ] Lockfile és tiszta checkoutból reprodukálható frozen install.
 
-## Feladatok
+## CI-bizonyíték
+- Sikeres GitHub Actions run: [50478054515](https://github.com/zsopro/Karmester_rep/actions/runs/50478054515)
+- Vizsgált commit: `6a9d05019e56a4833f2d0a401330b128907a36eb`
+- Eredmény: install, typecheck, unit/contract tests és build mind sikeres.
+- A pipeline jelenleg `pnpm install --no-frozen-lockfile` parancsot használ; a lockfile még hiányzik.
+
+## M00 feladatok
 
 ### TASK-M00-001 – Repository- és branch policy
 - [x] Repository és aktív ág rögzítése.
 - [x] Main ág tiltott műveleteinek dokumentálása.
-- [ ] A branch policy automatizált ellenőrzési lehetőségének vizsgálata.
-- Elfogadás: minden írási művelet explicit `sajat_1` ágra céloz; mainre nincs írás.
+- [ ] Branch policy automatizált ellenőrzése.
 
 ### TASK-M00-002 – Technológiai döntés és ADR
 - [x] Alap technológiai irány felhasználói jóváhagyása (ADR-0001).
-- [ ] Drizzle vagy Prisma összehasonlító prototípus.
-- [ ] Zod vagy TypeBox összehasonlító prototípus.
-- [ ] PostgreSQL tranzakció, migráció és tenant-scope prototípus.
-- [ ] Worker/queue retry és idempotencia prototípus.
-- Elfogadás: a nyitott döntésekhez reprodukálható bizonyíték és dokumentált döntés tartozik.
+- [ ] Drizzle/Prisma és adat-hozzáférési prototípus.
+- [ ] PostgreSQL migráció, tranzakció és RLS tenant-scope bizonyítása.
+- [ ] Queue/worker retry, idempotencia és shutdown prototípus.
 
 ### TASK-M00-003 – Moduláris projektstruktúra
-- [x] Monorepo gyökér és kezdeti workspace-csomagok.
-- [ ] L0–L9 logikai modulok és függőségi irányok leképezése.
+- [x] Monorepo gyökér és workspace-csomagok.
 - [x] Első shared contracts package.
-- [ ] Import/függőségi szabályok automatikus ellenőrzése.
-- Elfogadás: import/függőségi szabályok automatikusan ellenőrizhetők.
+- [ ] L0–L9 modulhatárok és importszabályok automatizálása.
 
 ### TASK-M00-004 – Konfiguráció és környezet
-- [x] Alap API környezeti változók mintafájlja.
-- [ ] Környezetenkénti konfiguráció és sémavalidáció.
-- [ ] Secret reference, nem nyers secret.
-- [ ] Lokális fejlesztői környezet teljes dokumentálása és tiszta checkout tesztje.
-- Elfogadás: hiányos/hibás konfiguráció induláskor egyértelmű hibát ad; titok nem kerül logba.
+- [x] API alap környezeti változó mintafájlja.
+- [ ] Központi, sémaellenőrzött konfiguráció.
+- [ ] Secret reference és redaction szabály.
+- [ ] Hibás/hiányos konfiguráció negatív tesztje.
 
 ### TASK-M00-005 – CI, lint, typecheck, test és build
-- [x] Kezdeti GitHub Actions workflow létrehozása.
-- [ ] Formázás és lint.
-- [x] Statikus típusellenőrzés sikeres CI-futtatással igazolva.
-- [ ] Unit teszt és integrációs teszt keret.
-- [x] Build sikeres CI-futtatással igazolva.
-- [ ] Lockfile-alapú reprodukálható telepítés.
-- [ ] Branch-scope ellenőrzés.
-- Elfogadás: tiszta checkoutból egy dokumentált paranccsal lefutó pipeline.
+- [x] Typecheck.
+- [x] API és shared contract unit tesztek.
+- [x] Build.
+- [ ] Lint és formázás.
+- [ ] Lockfile/frozen install.
+- [ ] Branch policy ellenőrzés.
 
 ### TASK-M00-006 – Audit, log, trace és hibakezelés
-- [ ] Strukturált logformátum.
-- [ ] Correlation/trace ID.
-- [ ] Audit esemény és normál log elkülönítése.
-- [ ] PII/secret maszkolás.
-- [ ] Hibatípusok és retry policy.
-- Elfogadás: egy kérés végigkövethető, titkok nem jelennek meg.
+- [ ] Strukturált log.
+- [ ] Request/correlation ID.
+- [ ] Audit és normál log elkülönítése.
+- [ ] PII/secret redaction.
+- [ ] Egységes hibaszerződés.
 
 ### TASK-M00-007 – Fejlesztői dokumentáció
 - [x] Fejlesztési szabályzat.
 - [x] Branch policy.
-- [x] Kezdeti telepítési és indítási parancsok.
+- [x] Kezdeti telepítési és indítási útmutató.
 - [ ] Modul- és kódkommentelési útmutató.
-- Elfogadás: új fejlesztő a dokumentációból reprodukálhatóan el tudja indítani a projektet.
 
 ### TASK-M00-008 – M00 ellenőrzés és elfogadás
-- [ ] Tiszta checkout teszt.
-- [x] CI első sikeres futása rögzítve.
+- [x] CI első teljes (install/typecheck/test/build) futása sikeres.
+- [ ] Tiszta checkout frozen install.
+- [ ] DB/migráció és tenant-scope prototípus.
 - [ ] Konfigurációs negatív teszt.
 - [ ] Secret/log ellenőrzés.
 - [ ] Függőségi szabály teszt.
-- [ ] Felhasználói ellenőrzés, ha szükséges.
-- Elfogadás: minden kritikus kritérium teljesül és a bizonyíték a végrehajtási állapotban rögzített.
+- [ ] M00 lezáró jegyzőkönyv.
 
-## M00 kimenete
-- elfogadott technológiai ADR;
-- működő repo- és projektstruktúra;
-- CI/lint/typecheck/test/build;
-- konfigurációs és secret-kezelési alap;
-- log/audit/trace alap;
-- lokális fejlesztői útmutató;
-- M00 tesztbizonyíték és lezárási jegyzőkönyv.
-
-## Függőségek
-M00 után M01–M11 szakaszok a roadmap szerint indulhatnak. Az üzleti kód csak a szükséges alapok és modulhatárok ellenőrzése után indul.
+## Elfogadási kapu
+M00 csak akkor zárható le, ha a lockfile-alapú tiszta telepítés, lint, typecheck, unit/contract tesztek, build, konfigurációs negatív teszt, DB/migráció/tenant-scope prototípus és audit/trace alap igazolt. A puszta fájllétrehozás nem elfogadási bizonyíték.
