@@ -15,9 +15,9 @@ Az ADR-0001 felhasználói jóváhagyást kapott: TypeScript, pnpm workspaces, R
 - [x] `apps/web` – React + Vite kezdőalkalmazás.
 - [x] `apps/api` – Fastify API és liveness végpont.
 - [x] `packages/contracts` – első közös Zod-séma.
-- [x] Kezdeti GitHub Actions typecheck/build workflow.
+- [x] Kezdeti GitHub Actions workflow létrehozása.
+- [x] Első CI-futás: dependency install, typecheck és build sikeres.
 - [ ] Lockfile és tiszta checkoutból reprodukálható telepítés.
-- [ ] CI tényleges sikeres futása.
 
 ## Feladatok
 
@@ -52,9 +52,9 @@ Az ADR-0001 felhasználói jóváhagyást kapott: TypeScript, pnpm workspaces, R
 ### TASK-M00-005 – CI, lint, typecheck, test és build
 - [x] Kezdeti GitHub Actions workflow létrehozása.
 - [ ] Formázás és lint.
-- [ ] Statikus típusellenőrzés sikeres CI-futtatással igazolva.
+- [x] Statikus típusellenőrzés sikeres CI-futtatással igazolva.
 - [ ] Unit teszt és integrációs teszt keret.
-- [ ] Build sikeres CI-futtatással igazolva.
+- [x] Build sikeres CI-futtatással igazolva.
 - [ ] Lockfile-alapú reprodukálható telepítés.
 - [ ] Branch-scope ellenőrzés.
 - Elfogadás: tiszta checkoutból egy dokumentált paranccsal lefutó pipeline.
@@ -76,7 +76,7 @@ Az ADR-0001 felhasználói jóváhagyást kapott: TypeScript, pnpm workspaces, R
 
 ### TASK-M00-008 – M00 ellenőrzés és elfogadás
 - [ ] Tiszta checkout teszt.
-- [ ] CI sikeres futás.
+- [x] CI első sikeres futása rögzítve.
 - [ ] Konfigurációs negatív teszt.
 - [ ] Secret/log ellenőrzés.
 - [ ] Függőségi szabály teszt.
