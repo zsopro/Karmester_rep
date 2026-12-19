@@ -5,3 +5,53 @@
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important}}
 
 .ribbon{pointer-events:stroke;cursor:pointer}.glow{pointer-events:none}.architecture .edges{cursor:pointer}
+
+
+/* Visual refinement: reference-inspired command center */
+.brain-web path{fill:none;stroke:url(#brainLine);stroke-width:1.35;opacity:.34;stroke-dasharray:4 8;animation:brainFlow 8s linear infinite}
+.brain-core{cursor:pointer;filter:drop-shadow(0 0 20px color-mix(in srgb,var(--accent) 45%,transparent))}
+.brain-halo{fill:#151c3d;stroke:var(--accent);stroke-width:2;opacity:.45;filter:url(#brainGlow)}
+.brain-shell{fill:#101b37;stroke:#4bdcf0;stroke-width:2;filter:url(#brainGlow)}
+.brain-shape{fill:#192d55;stroke:#a78bfa;stroke-width:3;filter:url(#brainGlow)}
+.brain-folds{fill:none;stroke:#67e8f9;stroke-width:3;stroke-linecap:round;filter:url(#brainGlow)}
+.brain-caption{fill:#c8d6ff;font-size:12px;letter-spacing:2px}
+.brain-packets circle{fill:#fff;filter:drop-shadow(0 0 8px var(--cyan))}
+.arch-node rect{fill:#121d36;stroke:var(--cyan);stroke-width:1.2;filter:drop-shadow(0 0 9px color-mix(in srgb,var(--cyan) 28%,transparent))}
+.arch-node .node-status{fill:var(--green);filter:drop-shadow(0 0 5px var(--green))}
+.brain-caption-mobile{display:none}
+.mobile-launchers{display:none}
+.agent-card{cursor:pointer;transition:transform .2s,border-color .2s}
+.agent-card:hover{transform:translateY(-3px);border-color:var(--accent)}
+.agent-profile-orb{width:88px;height:88px;margin:20px auto 14px;display:grid;place-items:center;border-radius:50%;font-size:38px;color:#fff;background:radial-gradient(circle at 35% 30%,#e0b6ff,#9b4de2 35%,#19274d 72%);box-shadow:0 0 30px color-mix(in srgb,var(--accent) 60%,transparent);border:1px solid #d6b3ff}
+.agent-profile-stats{display:grid;gap:10px;margin:20px 0}
+.agent-profile-stats span{display:flex;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:9px}
+.agent-profile-stats b{color:#e9eaff;text-align:right}
+@keyframes brainFlow{to{stroke-dashoffset:-120}}
+@media(max-width:620px){
+ .mobile-launchers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 13px}
+ .mobile-launchers button{min-width:0;display:grid;grid-template-columns:32px 1fr 14px;align-items:center;gap:7px;padding:11px 9px;border:1px solid var(--line);border-radius:11px;background:linear-gradient(145deg,#1b2340,#10172a);color:#e8eaff;text-align:left}
+ .mobile-launchers button i{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--accent) 19%,transparent);color:var(--accent);font-style:normal;font-size:17px}
+ .mobile-launchers button span{font-size:9px;font-weight:600}
+ .mobile-launchers button b{font-size:10px;color:var(--accent)}
+ .flow-wrap{overflow:hidden}
+ .flow-wrap svg,.full-panel .flow-wrap svg{min-width:0;width:100%;height:auto;min-height:0}
+ .flow-label{font-size:13px}
+ .flow-pct{font-size:13px}
+ .flow-legend{font-size:7px;gap:7px}
+ .architecture{overflow:hidden}
+ .architecture svg{min-width:0;width:100%;height:auto}
+ .brain-caption-mobile{display:block;text-align:center;padding:8px;color:var(--muted);font-size:8px}
+ .agent-grid{grid-template-columns:1fr}
+ .agent-card{display:grid;grid-template-columns:48px 1fr;column-gap:10px}
+ .agent-card>i{grid-row:1/4}
+ .agent-card>span{grid-column:2;float:none}
+ .agent-card h2{grid-column:2;margin:2px 0}
+ .agent-card p,.agent-card>small,.agent-card .progress{grid-column:1/-1}
+}
+@media(max-width:380px){
+ .content{padding-left:9px;padding-right:9px}
+ .metric{padding:8px}
+ .mobile-launchers button{padding:9px 7px}
+ .flow-label{font-size:12px}
+ .flow-legend{gap:4px;font-size:6px}
+}
