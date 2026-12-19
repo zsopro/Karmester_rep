@@ -27,6 +27,7 @@ export interface AgentRuntimeRequest {
   toolPolicy: ToolExecutionPolicy;
   maxToolRounds?: number;
   temperature?: number;
+  signal?: AbortSignal;
 }
 
 export interface AgentRuntimeResult {
@@ -90,14 +91,17 @@ export class AgentRuntime {
       .join("\n\n");
 
     for (let round = 0; round <= maxToolRounds; round += 1) {
+      if (request.signal?.aborted) throw new Error("AGENT_EXECUTION_CANCELLED");
       const response = await provider.generate({
         modelId: selection.model.id,
         systemInstruction: systemInstruction.text,
         input: conversation,
         maxOutputTokens: request.modelSelection.outputTokens,
         temperature: request.temperature,
-        responseFormat: "text"
+        responseFormat: "text",
+        signal: request.signal
       });
+      if (request.signal?.aborted) throw new Error("AGENT_EXECUTION_CANCELLED");
       if (
         !Number.isSafeInteger(response.inputTokens) || response.inputTokens < 0 ||
         !Number.isSafeInteger(response.outputTokens) || response.outputTokens < 0
@@ -130,7 +134,7 @@ export class AgentRuntime {
         const toolOutput = await request.toolRegistry.execute(
           call.name,
           call.input,
-          request.toolContext,
+          { ...request.toolContext, signal: request.signal },
           request.toolPolicy
         );
         toolCallsExecuted += 1;
