@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 
 type Page = "overview" | "projects" | "tasks" | "agents" | "knowledge" | "settings";
 type InfoKey = "autonomy" | "approvals" | "providers" | "notifications" | "project-memory" | "quality";
@@ -60,6 +61,7 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [autonomy, setAutonomy] = useState("approval");
   const [criticalApprovals, setCriticalApprovals] = useState(true);
+  const [approvalAlerts, setApprovalAlerts] = useState(true);
   const [dailySummary, setDailySummary] = useState(true);
   const [taskAlerts, setTaskAlerts] = useState(true);
   const [provider, setProvider] = useState("Automatikus választás");
@@ -164,7 +166,7 @@ export default function App() {
   );
 }
 
-function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: React.ReactNode }) {
+function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
   return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p>{description}</p></div>{action}</div>;
 }
 
@@ -272,7 +274,7 @@ function Settings(props: {
       <div className="settings-content">
         <section className="panel settings-panel" id="general"><div className="settings-heading"><div><h3>Általános működés</h3><p>A munkaterület alapértelmezett viselkedése</p></div></div><div className="setting-row"><div><strong>Felület nyelve</strong><p>A menük és rendszerüzenetek nyelve.</p></div><select defaultValue="hu"><option value="hu">Magyar</option><option value="en">English</option></select></div><div className="setting-row"><div><strong>Megjelenés</strong><p>Az alkalmazás vizuális témája.</p></div><select defaultValue="dark"><option value="dark">Sötét</option><option value="light">Világos</option><option value="system">Rendszer szerint</option></select></div></section>
         <section className="panel settings-panel" id="execution"><div className="settings-heading"><div><h3>Végrehajtás és autonómia</h3><p>Határozd meg, mikor dolgozhat önállóan a rendszer.</p></div><InfoButton info="autonomy" onOpen={props.onInfo} /></div><div className="setting-row"><div><strong>Agent működési módja</strong><p>Az agentek önállóságának szintje.</p></div><select value={props.autonomy} onChange={(e) => props.setAutonomy(e.target.value)}><option value="approval">Jóváhagyás fontos lépéseknél</option><option value="guided">Vezetett végrehajtás</option><option value="suggest">Csak javaslatok</option></select></div><div className="setting-row"><div><strong>Kritikus műveletek jóváhagyása</strong><p>Védett ág, külső publikálás és visszafordíthatatlan művelet előtt.</p></div><button className={`toggle ${props.criticalApprovals ? "on" : ""}`} role="switch" aria-checked={props.criticalApprovals} onClick={() => props.setCriticalApprovals(!props.criticalApprovals)}><span /></button></div><div className="setting-explainer"><span>ⓘ</span><p><strong>Fontos:</strong> ezek a beállítások nem adhatnak több jogosultságot az agentnek, mint amit a biztonsági policy engedélyez.</p><InfoButton info="approvals" onOpen={props.onInfo} /></div></section>
-        <section className="panel settings-panel" id="notifications"><div className="settings-heading"><div><h3>Értesítések</h3><p>Válaszd ki, milyen eseményekről kérsz jelzést.</p></div><InfoButton info="notifications" onOpen={props.onInfo} /></div><Toggle checked={props.criticalApprovals} onChange={props.setCriticalApprovals} label="Jóváhagyásra váró műveletek" description="Azonnali jelzés, ha döntés szükséges a folytatáshoz." /><Toggle checked={props.taskAlerts} onChange={props.setTaskAlerts} label="Feladatállapot-változások" description="Értesítés fontos feladatok indulásakor és lezárásakor." /><Toggle checked={props.dailySummary} onChange={props.setDailySummary} label="Napi összefoglaló" description="Rövid áttekintés a projektek előrehaladásáról." /></section>
+        <section className="panel settings-panel" id="notifications"><div className="settings-heading"><div><h3>Értesítések</h3><p>Válaszd ki, milyen eseményekről kérsz jelzést.</p></div><InfoButton info="notifications" onOpen={props.onInfo} /></div><Toggle checked={props.approvalAlerts} onChange={props.setApprovalAlerts} label="Jóváhagyásra váró műveletek" description="Azonnali jelzés, ha döntés szükséges a folytatáshoz." /><Toggle checked={props.taskAlerts} onChange={props.setTaskAlerts} label="Feladatállapot-változások" description="Értesítés fontos feladatok indulásakor és lezárásakor." /><Toggle checked={props.dailySummary} onChange={props.setDailySummary} label="Napi összefoglaló" description="Rövid áttekintés a projektek előrehaladásáról." /></section>
         <section className="panel settings-panel" id="providers"><div className="settings-heading"><div><h3>AI-szolgáltatók</h3><p>Modellválasztás és szolgáltatói stratégia.</p></div><InfoButton info="providers" onOpen={props.onInfo} /></div><div className="setting-row"><div><strong>Alapértelmezett útválasztás</strong><p>A Karmester melyik szolgáltatót részesítse előnyben?</p></div><select value={props.provider} onChange={(e) => props.setProvider(e.target.value)}><option>Automatikus választás</option><option>OpenAI</option><option>Anthropic</option><option>Google</option><option>Helyi modell</option></select></div><div className="setting-explainer"><span>ⓘ</span><p>A szolgáltatóváltás célja, hogy a Karmester ne függjön egyetlen AI-modelltől vagy gyártótól.</p></div></section>
         <section className="panel settings-panel" id="security"><div className="settings-heading"><div><h3>Biztonság és hozzáférés</h3><p>A jogosultságok és titkok központi védelme.</p></div><Status tone="green">Alapelv aktív</Status></div><div className="security-points"><span>✓ Tenant-adatok elkülönítése</span><span>✓ Titkok központi kezelése</span><span>✓ Agentenkénti eszközengedélyek</span><span>✓ Auditálható műveletek</span></div><div className="setting-explainer"><span>ⓘ</span><p>A demó nem kezel valódi hozzáférési kulcsokat. API-kulcsot ne illessz be erre a felületre.</p></div></section>
         {props.saved && <div className="saved-message"><span>✓</span> A demóbeállítások frissültek ebben a böngésző-munkamenetben.</div>}
