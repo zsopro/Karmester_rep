@@ -36,7 +36,7 @@ const ROLE_PERMISSIONS: Record<TenantRole, ReadonlySet<Permission>> = {
     "members:read", "members:invite", "members:manage",
     "project:read", "project:write",
     "repository:read", "repository:write",
-    "audit:read", "billing:read", "specification:approve", "workflow:approve", "credentials:manage"
+    "audit:read", "billing:read", "specification:approve", "workflow:approve", "credentials:manage", "agents:manage"
   ]),
   developer: new Set([
     "tenant:read", "members:read",
