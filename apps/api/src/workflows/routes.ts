@@ -322,8 +322,52 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
         )).returning()
     );
     if (!run) return reply.code(409).send({ error: "workflow_not_pauseable" });
+    await options.database.withTenantScope(auth.tenantId, (db) => db.insert(auditEvents).values({
+      tenantId: auth.tenantId,
+      actorUserId: auth.userId,
+      action: "workflow.run.paused",
+      targetType: "workflow_run",
+      targetId: run.id
+    }));
     return run;
   });
+
+
+  app.post<{ Params: { projectId: string; runId: string } }>("/:projectId/workflows/:runId/resume", {
+    preHandler: [authenticate, requirePermission("project:write")]
+  }, async (request, reply) => {
+    const auth = request.auth;
+    if (!auth) return reply.code(401).send({ error: "unauthorized" });
+    if (!isUuid(request.params.projectId) || !isUuid(request.params.runId)) {
+      return reply.code(400).send({ error: "invalid_identifier" });
+    }
+    if (!hasValidCsrf(request, auth)) return csrfFailure(reply);
+
+    const result = await options.database.withTenantScope(auth.tenantId, async (db) => {
+      const [run] = await db.update(workflowRuns).set({
+        status: "queued",
+        updatedAt: new Date()
+      }).where(and(
+        eq(workflowRuns.id, request.params.runId),
+        eq(workflowRuns.projectId, request.params.projectId),
+        eq(workflowRuns.status, "paused")
+      )).returning();
+
+      if (!run) return null;
+      await db.insert(auditEvents).values({
+        tenantId: auth.tenantId,
+        actorUserId: auth.userId,
+        action: "workflow.run.resumed",
+        targetType: "workflow_run",
+        targetId: run.id
+      });
+      return run;
+    });
+
+    if (!result) return reply.code(409).send({ error: "workflow_not_resumable" });
+    return reply.code(200).send(result);
+  });
+
 
 
   app.post<{ Params: { projectId: string; runId: string; gateId: string } }>(
