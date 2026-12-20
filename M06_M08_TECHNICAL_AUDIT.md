@@ -13,7 +13,7 @@ A legutóbbi `f07954a` commit CI futása sikeres, a Pages build és deploy is si
 
 ## Bizonyítottan meglévő komponensek
 
-- `packages/agent-runtime`: AgentRuntime, ToolRegistry, SandboxRunner absztrakció és unit tesztek.
+- `packages/agent-runtime`: AgentRuntime, ToolRegistry, SandboxRunner absztrakció, valamint az új AgentLeaseWorker koordinátor és unit tesztek.
 - `packages/ai`: provider registry, modellválasztás, kontextus-építés, redaction és verziózott SkillRegistry alap.
 - `packages/database`: agent_profiles, agent_runs, tool_executions, credentials, sandbox_runs és tenant RLS migráció.
 - `apps/api`: agent profile CRUD részleges API, agent run lista, credential vault útvonalak.
@@ -38,7 +38,7 @@ A legutóbbi `f07954a` commit CI futása sikeres, a Pages build és deploy is si
 2. Az API szerver nem kap AgentRuntime/ProviderRegistry/ToolRegistry/SandboxRunner végrehajtási függőséget.
 3. A production `index.ts` nem inicializál CredentialBroker-t; a credential endpoint így konfiguráció nélkül 503-at adhat.
 4. A SandboxRunner csak transport interfészre delegál. Nincs repositoryban igazolt, digest-pinned container/microVM worker implementáció.
-5. Az agent run adatmodellből hiányzik a teljes lease/heartbeat/worker ownership és orphan recovery lifecycle.
+5. A most hozzáadott `AgentLeaseWorker` biztosít egy lease/heartbeat/fencing-token alapú worker koordinátor absztrakciót és egységteszteket. A DB-backed atomikus claim/heartbeat/complete/fail adapter, tartós lease mezők, worker process és orphan recovery lifecycle még hiányzik.
 6. A ToolRegistry audit sink csak interfész; nincs bizonyított DB-persistáló adapter bekötve.
 7. Nincs végponttól végpontig tartó bizonyíték: workflow task → agent run → provider → tool → sandbox → result/artifact → audit.
 8. Token/idő/költség keretek deklarálva vannak a profilban, de a futás közbeni enforcement és tartós elszámolás nincs igazolva.
