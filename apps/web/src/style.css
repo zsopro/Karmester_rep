@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#eef1ff;background:#070b18;font-synthesis:none;font-optical-sizing:auto}
 *{box-sizing:border-box}html,body,#root{margin:0;min-height:100%;width:100%;background:#070b18}body{min-width:320px}button{font:inherit;cursor:pointer;color:inherit}
 .app-shell{--bg:#080c1a;--panel:#111a30;--panel2:#17213b;--line:#35405f;--muted:#8d9ab9;--text:#eef1ff;--accent:#bd62f5;--accent2:#e94fae;--cyan:#16d4ee;--green:#20d6a5;--amber:#f6bf42;min-height:100vh;display:flex;overflow-x:clip;background:radial-gradient(ellipse at 68% -12%,#3b1d6840,transparent 37%),var(--bg);color:var(--text)}
