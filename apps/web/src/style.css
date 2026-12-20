@@ -105,3 +105,54 @@
  .architecture-orbit .orb-subtitle{font-size:11px}
  .agent-profile-orb{width:76px;height:76px}
 }
+
+
+/* Workflow routing map — visual treatment aligned with the approved reference */
+.flow-reference{padding:3px 2px 0}
+.flow-reference svg{width:100%;height:auto;overflow:visible}
+.flow-stage-labels{fill:#e2e7fb;font-size:12px;font-weight:650;cursor:pointer}
+.flow-ribbon{fill:none;stroke-width:25;stroke-linecap:round;opacity:.2;filter:url(#routeBloom)}
+.purple-band{stroke:url(#routePurple)}
+.blue-band{stroke:url(#routeBlue)}
+.mint-band{stroke:url(#routeMint)}
+.flow-dash{fill:none;stroke-width:3.2;stroke-linecap:round;stroke-dasharray:13 17;filter:url(#routeBloom);animation:routeDash 2.8s linear infinite}
+.purple-dash{stroke:url(#routePurple)}
+.blue-dash{stroke:url(#routeBlue);animation-duration:3.5s}
+.mint-dash{stroke:url(#routeMint);animation-duration:4.1s}
+@keyframes routeDash{to{stroke-dashoffset:-120}}
+.flow-pillar{cursor:pointer}
+.pillar-track{fill:#ffffff09;stroke:#9ca8d733;stroke-width:1.6}
+.pillar-light{stroke-width:1.8;filter:url(#routeDotBloom)}
+.pillar-light.violet{fill:#f4c2ff;stroke:#bd5cff}
+.pillar-light.blue{fill:#9eefff;stroke:#19bfff}
+.pillar-light.mint{fill:#9affea;stroke:#11d9b7}
+.flow-packets circle{filter:url(#routeDotBloom)}
+.packet.violet{fill:#fff0ff}
+.packet.blue{fill:#b5f6ff}
+.packet.mint{fill:#c4fff2}
+.flow-percentages{fill:#e8ecff;font-size:12px;font-weight:700}
+.fallback-alert{cursor:pointer;filter:drop-shadow(0 0 7px #00e3c2)}
+.fallback-alert circle:first-child{fill:#071d2b;stroke:#14dfc4;stroke-width:3}
+.fallback-alert circle:nth-child(2){fill:#073e48;stroke:#6fffea;stroke-width:1}
+.fallback-alert text{fill:#b9fff4;font-size:16px;font-weight:800}
+.deliver-node{cursor:pointer;filter:drop-shadow(0 0 9px #b64cff)}
+.deliver-node circle:first-child{fill:#25164b;stroke:#b95cff;stroke-width:2.4}
+.deliver-node .deliver-inner{fill:#351c65;stroke:#f0aaff;stroke-width:1}
+.deliver-node path{fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.flow-origin-dots{fill:#a64dff;opacity:.8}
+.flow-legend{gap:20px;padding:8px 4px 3px}
+.flow-legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.flow-legend span b{color:#dfe6ff;font-weight:700;margin-left:3px}
+.flow-legend i{width:9px;height:9px;border-radius:50%;display:inline-block;box-shadow:0 0 9px currentColor}
+.legend-purple{background:#d85cff;color:#d85cff}
+.legend-blue{background:#19c8ff;color:#19c8ff}
+.legend-mint{background:#12dfb8;color:#12dfb8}
+@media(max-width:620px){
+ .flow-reference{padding:0}
+ .flow-reference svg{width:100%;height:auto}
+ .flow-stage-labels{font-size:13px}
+ .flow-percentages{font-size:13px}
+ .flow-legend{gap:5px 11px;padding-top:7px;font-size:7px}
+ .flow-legend i{width:7px;height:7px}
+ .flow-legend span b{font-size:7px}
+}
