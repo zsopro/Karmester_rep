@@ -20,7 +20,55 @@ function Heading({title,desc}:{title:string;desc:string}){return <div className=
 function PanelHead({title,desc,action}:{title:string;desc:string;action?:ReactNode}){return <div className="panel-head"><div><h2>{title}</h2><p>{desc}</p></div>{action}</div>}
 function Progress({value}:{value:number}){return <div className="progress"><span style={{width:value+"%"}}/></div>}
 function Info({children}:{children:string}){return <div className="info">{children}</div>}
-function Flow({tick,onSelect}:{tick:number;onSelect:(s:string)=>void}){const stages=[{x:75,label:"INTAKE"},{x:225,label:"CLASSIFY"},{x:375,label:"REVIEW"},{x:525,label:"FALLBACK"},{x:675,label:"DELIVER"}];const primary="M75 95 C125 30 175 160 225 105 S325 45 375 105 S475 160 525 105 S625 45 675 105";const secondary="M75 150 C125 205 175 95 225 150 S325 205 375 150 S475 95 525 150 S625 205 675 150";const reserve="M75 215 C125 160 175 270 225 215 S325 160 375 215 S475 270 525 215 S625 160 675 215";return <div className="flow-wrap"><svg viewBox="0 0 760 310" role="img" aria-label="Öt állomásos, három útvonalas workflow adatfolyam"><defs><linearGradient id="p"><stop stopColor="#9333ea"/><stop offset=".48" stopColor="#ec4899"/><stop offset="1" stopColor="#a78bfa"/></linearGradient><linearGradient id="b"><stop stopColor="#2563eb"/><stop offset=".5" stopColor="#22d3ee"/><stop offset="1" stopColor="#3b82f6"/></linearGradient><linearGradient id="t"><stop stopColor="#0d9488"/><stop offset=".5" stopColor="#2dd4bf"/><stop offset="1" stopColor="#06b6d4"/></linearGradient><filter id="g"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>{stages.map((s,i)=><g key={s.label}><text x={s.x} y="25" textAnchor="middle" className="flow-label">{s.label}</text><rect x={s.x-9} y="43" width="18" height="218" rx="9" className="rail"/><circle cx={s.x} cy={62+(tick*13+i*31)%165} r="5" className="rail-dot"/></g>)}<path d={primary} className="ribbon purple" onClick={()=>onSelect("Elsődleges útvonal · Intake → Classify → Review → Fallback → Deliver")}/><path d={secondary} className="ribbon blue" onClick={()=>onSelect("Másodlagos útvonal · alternatív végrehajtási ág")}/><path d={reserve} className="ribbon teal" onClick={()=>onSelect("Visszaállítási útvonal · fallback és recovery")}/><path d={primary} className="glow purple"/><path d={secondary} className="glow blue"/><path d={reserve} className="glow teal"/>{stages.flatMap((s,i)=>[{x:s.x,y:95+i%2*7,c:"purple"},{x:s.x,y:150,c:"blue"},{x:s.x,y:215-i%2*7,c:"teal"}]).map((p,i)=><circle key={i} cx={p.x} cy={p.y} r="5" className={"flow-node "+p.c}/>)}<circle r="5" className="particle"><animateMotion dur="5s" repeatCount="indefinite" path={primary}/></circle><circle r="4" className="particle cyan"><animateMotion dur="6.5s" begin="-2s" repeatCount="indefinite" path={secondary}/></circle><circle r="4" className="particle mint"><animateMotion dur="7s" begin="-4s" repeatCount="indefinite" path={reserve}/></circle>{[[150,67,"68%"],[300,60,"72%"],[455,68,"46%"],[610,60,"91%"],[150,190,"22%"],[300,226,"18%"],[455,185,"63%"],[150,245,"10%"],[300,178,"10%"]].map((p,i)=><text key={i} x={p[0]} y={p[1]} className="flow-pct">{p[2]}</text>)}<circle cx="724" cy="150" r="24" className="flow-done"/><text x="724" y="157" textAnchor="middle" className="done-tick">✓</text></svg><div className="flow-legend"><span>🟣 Elsődleges útvonal</span><span>🔵 Másodlagos útvonal</span><span>🟢 Visszaállítási útvonal</span></div></div>}
+function Flow({tick,onSelect}:{tick:number;onSelect:(s:string)=>void}){
+ const stages=[{x:86,label:"Intake"},{x:224,label:"Classify"},{x:362,label:"Review"},{x:500,label:"Fallback"}];
+ const primary="M86 94 C130 60 178 65 224 98 C270 132 316 118 362 92 C408 66 454 64 500 91 C548 118 585 126 628 126";
+ const secondary="M86 143 C132 172 178 174 224 148 C270 121 316 124 362 159 C408 194 454 191 500 158 C548 126 586 115 628 126";
+ const reserve="M86 199 C132 164 178 170 224 198 C270 226 316 225 362 194 C408 164 454 164 500 193 C546 222 584 230 628 224";
+ const stagesDetail=["Intake · beérkező feladatok és események","Classify · feladatbesorolás és agent-kiválasztás","Review · jogosultság, minőség és policy ellenőrzés","Fallback · alternatív végrehajtás és helyreállítás"];
+ return <div className="flow-wrap flow-reference">
+ <svg viewBox="0 0 700 270" role="img" aria-label="Workflow routing map öt állomással, három animált adatútvonallal">
+ <defs>
+  <linearGradient id="routePurple" x1="0" x2="1"><stop stopColor="#b64cff"/><stop offset=".48" stopColor="#f04eb7"/><stop offset="1" stopColor="#b34bff"/></linearGradient>
+  <linearGradient id="routeBlue" x1="0" x2="1"><stop stopColor="#286dff"/><stop offset=".5" stopColor="#13c8ff"/><stop offset="1" stopColor="#168dff"/></linearGradient>
+  <linearGradient id="routeMint" x1="0" x2="1"><stop stopColor="#00b99a"/><stop offset=".52" stopColor="#27e2c2"/><stop offset="1" stopColor="#00b9a2"/></linearGradient>
+  <linearGradient id="stageGlow" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#d35aff"/><stop offset=".48" stopColor="#269cff"/><stop offset="1" stopColor="#18dfbd"/></linearGradient>
+  <filter id="routeBloom" x="-60%" y="-100%" width="220%" height="300%"><feGaussianBlur stdDeviation="7" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="routeDotBloom"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ </defs>
+ <g className="flow-stage-labels">{stages.map((s,i)=><g key={s.label} onClick={()=>onSelect(stagesDetail[i])}><text x={s.x} y="25" textAnchor="middle">{s.label}</text></g>)}<text x="635" y="25" textAnchor="middle">Deliver</text></g>
+ <g className="flow-ribbons">
+  <path d={primary} className="flow-ribbon purple-band"/><path d={secondary} className="flow-ribbon blue-band"/><path d={reserve} className="flow-ribbon mint-band"/>
+  <path d={primary} className="flow-dash purple-dash"/><path d={secondary} className="flow-dash blue-dash"/><path d={reserve} className="flow-dash mint-dash"/>
+ </g>
+ <g className="flow-pillars">{stages.map((s,i)=><g key={s.label} onClick={()=>onSelect(stagesDetail[i])} className="flow-pillar">
+  <rect x={s.x-11} y="47" width="22" height="166" rx="11" className="pillar-track"/>
+  <rect x={s.x-7} y="51" width="14" height="158" rx="7" fill="url(#stageGlow)" opacity=".18"/>
+  <path d={`M${s.x} 59 V201`} stroke="url(#stageGlow)" strokeWidth="3" strokeLinecap="round" opacity=".8"/>
+  <circle cx={s.x} cy={92+(i%2)*5} r="5" className="pillar-light violet"/>
+  <circle cx={s.x} cy={145+(i%2)*3} r="5" className="pillar-light blue"/>
+  <circle cx={s.x} cy={198-(i%2)*4} r="5" className="pillar-light mint"/>
+ </g>)}</g>
+ <g className="flow-packets">
+  <circle r="5" className="packet violet"><animateMotion dur="5.8s" repeatCount="indefinite" path={primary}/></circle>
+  <circle r="4.5" className="packet blue"><animateMotion dur="6.4s" begin="-2.1s" repeatCount="indefinite" path={secondary}/></circle>
+  <circle r="4.5" className="packet mint"><animateMotion dur="7.2s" begin="-3.8s" repeatCount="indefinite" path={reserve}/></circle>
+ </g>
+ <g className="flow-percentages">
+  <text x="132" y="64">68%</text><text x="270" y="64">72%</text><text x="408" y="190">46%</text><text x="566" y="80">91%</text>
+  <text x="132" y="157">22%</text><text x="270" y="180">10%</text><text x="424" y="221">63%</text><text x="132" y="211">10%</text>
+ </g>
+ <g className="fallback-alert" onClick={()=>onSelect("Fallback · a tartalék útvonal aktiválódott, recovery ellenőrzés szükséges")}>
+  <circle cx="500" cy="199" r="15"/><circle cx="500" cy="199" r="10"/><text x="500" y="204" textAnchor="middle">!</text>
+ </g>
+ <g className="deliver-node" onClick={()=>onSelect("Deliver · sikeres végrehajtás és eredményátadás")}>
+  <circle cx="635" cy="126" r="24"/><circle cx="635" cy="126" r="18" className="deliver-inner"/><path d="M625 126 L632 133 L646 117" />
+ </g>
+ <g className="flow-origin-dots">{[0,1,2,3,4].map(i=><circle key={i} cx={14+(i%2)*8} cy={92+i*23} r="1.5"/>)}</g>
+ </svg>
+ <div className="flow-legend"><span><i className="legend-purple"/>Elsődleges útvonal <b>68%</b></span><span><i className="legend-blue"/>Másodlagos útvonal <b>22%</b></span><span><i className="legend-mint"/>Visszaállítási útvonal <b>10%</b></span></div>
+ </div>
+}
 function MiniGraph({setDetail}:{setDetail:(s:string)=>void}){return <svg className="mini-graph" viewBox="0 0 520 230"><g className="edges"><path d="M260 110 L110 55 M260 110 L405 48 M260 110 L115 185 M260 110 L405 180 M260 110 L260 25"/></g><g className="graph-core"><circle cx="260" cy="110" r="35"/><text x="260" y="117" textAnchor="middle">⬡</text></g>{[{x:110,y:55,label:"Repository"},{x:405,y:48,label:"Modulok"},{x:115,y:185,label:"Agentek"},{x:405,y:180,label:"Runtime"},{x:260,y:25,label:"Fájlok"}].map(n=><g className="graph-node" key={n.label} onClick={()=>setDetail(n.label)}><circle cx={n.x} cy={n.y} r="21"/><text x={n.x} y={n.y+4} textAnchor="middle">⌘</text><text x={n.x} y={n.y+37} textAnchor="middle" className="graph-label">{n.label}</text></g>)}</svg>}
 function ArchitectureGraph({setDetail,tick}:{setDetail:(s:string)=>void;tick:number}){
  const modules:[string,string,string][]=[["Adatbázis","PostgreSQL","▤"],["Agent Runtime","Futtatókörnyezet","⬡"],["AI Intelligence","Modellek + skillek","✧"],["Orchestrator","Workflow motor","⌘"],["Code Intelligence","Repo + függőségek","⌕"],["Analytics","Metrikák + evidence","▥"]];
