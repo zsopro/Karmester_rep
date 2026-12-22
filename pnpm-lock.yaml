@@ -16,6 +16,9 @@ importers:
       '@fastify/rate-limit':
         specifier: ^10.2.1
         version: 10.3.0
+      '@karmester/agent-runtime':
+        specifier: workspace:*
+        version: link:../../packages/agent-runtime
       '@karmester/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
