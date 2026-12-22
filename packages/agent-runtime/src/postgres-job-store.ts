@@ -95,7 +95,7 @@ export class PostgresAgentJobStore implements AgentJobStore {
             AND ar.attempt_number <= wt.max_attempts
             AND wt.status IN ('ready', 'pending')
           ORDER BY ar.created_at ASC, ar.id ASC
-          FOR UPDATE OF ar SKIP LOCKED
+          FOR UPDATE OF ar, wt SKIP LOCKED
           LIMIT 1
         ),
         claimed AS (
