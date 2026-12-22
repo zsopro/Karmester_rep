@@ -54,3 +54,45 @@ A nem blokkoló M00–M05 fejlesztéseket M06-tal párhuzamosan lehet végezni, 
 - Az AI által generált státusz nem bizonyíték.
 - A felhasználói elfogadás külön státusz: TECHNICALLY_VERIFIED után USER_VALIDATION_REQUIRED, majd csak explicit felhasználói elfogadással ACCEPTED.
 - A GitHub Pages demó buildje nem M06 bizonyíték.
+
+## 2026-12-22 végrehajtási frissítés
+
+**Ellenőrzött commit:** `04a0fd761c2e6786da707906736d1c7cc9185638`  
+**CI:** [51015520674 – SUCCESS](https://github.com/zsopro/Karmester_rep/actions/runs/51015520674)
+
+### Új implementációk
+
+- `PostgresAgentJobStore`: tenanthez kötött tranzakciós RLS-kontextus; atomikus `FOR UPDATE SKIP LOCKED` claim; worker ID + UUID fencing token alapú heartbeat/complete/fail ellenőrzés.
+- A claim a workflow task sort is zárolja, ellenőrzi a `ready/pending` állapotot és az `available_at` időt.
+- A sikeres agent run ugyanabban a tranzakcióban completed állapotba teszi a workflow taskot és titok-redaktált, korlátozott eredményösszefoglalót tárol.
+- Retryable hiba esetén a régi agent run lezárul, a task visszakerül `ready` állapotba, és új, növelt attempt számú queued agent run jön létre; a retry késleltetését a worker claim tiszteletben tartja.
+- `AgentLeaseWorker.runLoop()`: poll, idle backoff és prompt graceful stop.
+- API: tenant-scoped agent run queue és cancel végpont, CSRF/RBAC ellenőrzéssel és audit eseménnyel.
+- Regressziós tesztek: determinisztikus heartbeat race, PostgreSQL adapter fencing/tenant claim, task completion/retry, idle shutdown.
+
+### Aktuális státusz – mit bizonyít a CI?
+
+A 51015520674 futásban sikeres volt:
+- PostgreSQL migrációk alkalmazása;
+- nem-superuser RLS teszt role provisionálása;
+- teljes TypeScript typecheck;
+- unit és contract tesztek;
+- teljes workspace build.
+
+**Fontos korlát:** a PostgreSQL store jelenlegi tesztjei determinisztikus SQL-adapter tesztek, nem több workerrel futó valódi PostgreSQL versenyhelyzetes integrációs tesztek. A teljes M06 ezért továbbra is `IN_PROGRESS — NOT ACCEPTED`.
+
+### Nyitva maradt M06 blokkolók
+
+- valódi PostgreSQL concurrency, lease expiry és stale-worker fencing integrációs tesztek;
+- külön worker process és production startup/shutdown;
+- lejárt lease-ek automatikus orphan recovery-je;
+- AgentRuntime + ProviderRegistry tényleges bekötése; jelenleg nincs teljes, konfigurált provider végrehajtási lánc;
+- ToolRegistry DB audit sink;
+- SandboxRunner valódi, izolált container/microVM transport;
+- Credential Broker production keyring startup integráció;
+- token/idő/költségkeretek futás közbeni enforcementje;
+- teljes AgentResult/artifact/provenance és workflow-to-agent E2E;
+- negatív security tesztcsomag és M06 acceptance.
+
+A fenti feladatok mind `OPEN` állapotban maradnak, amíg az elfogadási bizonyíték rendelkezésre nem áll.
+
