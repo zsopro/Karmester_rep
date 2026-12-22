@@ -385,12 +385,19 @@ export const agentRuns = pgTable("agent_runs", {
   estimatedCostMicros: bigint("estimated_cost_micros", { mode: "number" }).notNull().default(0),
   outputSummary: text("output_summary"),
   errorCode: varchar("error_code", { length: 120 }),
+  workerId: varchar("worker_id", { length: 160 }),
+  leaseToken: uuid("lease_token"),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+  heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+  retryable: boolean("retryable").notNull().default(false),
   startedAt: timestamp("started_at", { withTimezone: true }),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 }, (t) => [
   uniqueIndex("agent_runs_task_attempt_unique").on(t.taskId, t.attemptNumber),
-  index("agent_runs_project_created_idx").on(t.tenantId, t.projectId, t.createdAt)
+  index("agent_runs_project_created_idx").on(t.tenantId, t.projectId, t.createdAt),
+  index("agent_runs_claimable_idx").on(t.createdAt).where(sql`${t.status} = 'queued'`),
+  index("agent_runs_expired_lease_idx").on(t.leaseExpiresAt).where(sql`${t.status} = 'running'`)
 ]);
 
 export const toolExecutions = pgTable("tool_executions", {
