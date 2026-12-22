@@ -86,12 +86,12 @@ export class AgentLeaseWorker {
     const controller = new AbortController();
     this.activeController = controller;
     let leaseLost = false;
-    let heartbeatInFlight = false;
+    let heartbeatInFlight: Promise<void> | undefined;
 
     const heartbeat = setInterval(() => {
       if (heartbeatInFlight || leaseLost || controller.signal.aborted) return;
-      heartbeatInFlight = true;
-      void this.store.heartbeat(lease, this.options.leaseMs)
+      // Keep the promise so completion/failure cannot race an outstanding lease renewal.
+      heartbeatInFlight = this.store.heartbeat(lease, this.options.leaseMs)
         .then((owned) => {
           if (!owned) {
             leaseLost = true;
@@ -103,17 +103,27 @@ export class AgentLeaseWorker {
           controller.abort(new Error("AGENT_LEASE_HEARTBEAT_FAILED"));
         })
         .finally(() => {
-          heartbeatInFlight = false;
+          heartbeatInFlight = undefined;
         });
     }, this.options.heartbeatMs);
 
+    const settleHeartbeat = async (): Promise<void> => {
+      const pending = heartbeatInFlight;
+      if (pending) await pending;
+    };
+
     try {
       const result = await this.handler.execute(lease, controller.signal);
-      if (leaseLost) return { status: "lease_lost", jobId: lease.jobId };
-      if (controller.signal.aborted) return { status: "lease_lost", jobId: lease.jobId };
+      clearInterval(heartbeat);
+      await settleHeartbeat();
+      if (leaseLost || controller.signal.aborted) {
+        return { status: "lease_lost", jobId: lease.jobId };
+      }
       await this.store.complete(lease, result);
       return { status: "completed", jobId: lease.jobId };
     } catch (error) {
+      clearInterval(heartbeat);
+      await settleHeartbeat();
       if (leaseLost) return { status: "lease_lost", jobId: lease.jobId };
       const code = safeFailureCode(error);
       try {
