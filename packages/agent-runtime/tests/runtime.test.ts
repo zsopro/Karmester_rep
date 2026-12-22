@@ -146,12 +146,12 @@ describe("AgentRuntime", () => {
       listModels: async () => [pricedModel],
       generate: async () => ({
         output: "costly",
-        inputTokens: 200,
+        inputTokens: 1_000,
         outputTokens: 4,
         finishReason: "completed"
       })
     };
-    const costRequest = makeRequest(pricedProvider, 100);
+    const costRequest = makeRequest(pricedProvider, 500);
     await expect(costRequest).rejects.toThrow("AGENT_COST_BUDGET_EXCEEDED");
   });
 
