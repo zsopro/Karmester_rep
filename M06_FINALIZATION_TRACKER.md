@@ -1,0 +1,56 @@
+# M06 véglegesítési nyomkövető
+
+**Ág:** `sajat_1`  
+**Állapot:** `IN_PROGRESS — NOT ACCEPTED`  
+**Utolsó ellenőrzött kiinduló CI:** [51008239620](https://github.com/zsopro/Karmester_rep/actions/runs/51008239620) – sikeres, az `e9f97c8` commitra.  
+**Aktuális kódmódosítások:** AgentLeaseWorker heartbeat/acknowledgement versenyhelyzet javítása és regressziós teszt; ezek CI-ellenőrzése külön fut.
+
+Ez a dokumentum nem állítja késznek az M06-ot. Az M06 elfogadása csak az összes alábbi kritikus kapu teljesülésekor lehetséges.
+
+## Bizonyított jelenlegi alapok
+
+- AgentRuntime provider/model hívási és tool-loop alap.
+- ToolRegistry allowlist, permission scope, side-effect policy, schema validation, timeout/cancel és hash audit interfész.
+- SandboxRunner request-validáció, digest-pinned image allowlist, shell entrypoint tiltás, hálózat tiltás és fájl/output limitek.
+- AgentProfile és AgentRun adatmodell.
+- Credential Broker AES-256-GCM, tenant/provider/id/version AAD, rotáció/visszavonás és callbacken belüli secret hozzáférés.
+- AgentLeaseWorker absztrakció fencing tokennel, heartbeat és unit tesztekkel.
+- PostgreSQL migrációs alap és tenant RLS.
+
+Ezek részkomponensek, nem a teljes végrehajtási lánc.
+
+## Kötelező lezárási feladatok
+
+| ID | Feladat | Elfogadási bizonyíték | Állapot |
+|---|---|---|---|
+| M06-01 | DB-backed atomic claim/heartbeat/complete/fail adapter | versenyhelyzetes PostgreSQL integrációs tesztek, fencing token ellenőrzés | OPEN |
+| M06-02 | Worker process és graceful shutdown | worker indítás/leállítás, lease expiry és orphan recovery teszt | OPEN |
+| M06-03 | API run create/start/cancel és permission | auth + CSRF + RBAC + tenant negatív API teszt | OPEN |
+| M06-04 | AgentRuntime és ProviderRegistry tényleges bekötése | workflow task → agent run → provider E2E | OPEN |
+| M06-05 | Tool audit DB adapter | minden tool kísérlethez tartós, titokmentes audit rekord | OPEN |
+| M06-06 | Sandbox izolált transport implementáció | digest pin, non-root, read-only rootfs, no network, resource cap és escape negatív tesztek | OPEN |
+| M06-07 | Credential Broker production keyring integráció | startup fail-closed, rotáció, secret redaction, tenant isolation teszt | OPEN |
+| M06-08 | Token/idő/költség budget enforcement | limit előtti/utáni teszt, tartós usage accounting | OPEN |
+| M06-09 | AgentResult/artifact/provenance | hash-elt artifact és task/agent/provider/model/commit kapcsolat | OPEN |
+| M06-10 | Recovery | worker crash, lease expiry, retry cap, stale worker fencing | OPEN |
+| M06-11 | Security negative suite | path traversal, tool escalation, SSRF, cross-tenant, secret leak, sandbox escape | OPEN |
+| M06-12 | End-to-end acceptance | clean DB migration + API + worker + provider/tool/sandbox + audit E2E | OPEN |
+| M06-13 | Dokumentáció és CI evidence | commit SHA-hoz kötött tesztfutás, konfiguráció, known limits, rollback | OPEN |
+
+## Előfeltétel-függőségek
+
+M06 nem fogadható el az alábbi alapok nélkül:
+- M00: validált runtime config, strukturált/redaktált logolás, queue/worker lifecycle és tiszta CI.
+- M03: workflow task lifecycle, gate és pause/resume/cancel, idempotency és budget policy.
+- M04: explicit branch/repository scope és auditálható repository műveletek.
+- M05: működő provider adapter, output schema validation, prompt injection boundary és usage accounting.
+
+A nem blokkoló M00–M05 fejlesztéseket M06-tal párhuzamosan lehet végezni, de a kritikus előfeltétel hiánya nem fedhető el.
+
+## M06 lezárási szabály
+
+- Minden OPEN feladatnak IMPLEMENTED, majd TECHNICALLY_VERIFIED állapotba kell jutnia.
+- A kritikus biztonsági teszt bukása blokkolja az elfogadást.
+- Az AI által generált státusz nem bizonyíték.
+- A felhasználói elfogadás külön státusz: TECHNICALLY_VERIFIED után USER_VALIDATION_REQUIRED, majd csak explicit felhasználói elfogadással ACCEPTED.
+- A GitHub Pages demó buildje nem M06 bizonyíték.
