@@ -144,8 +144,20 @@ describe("PostgresAgentJobStore", () => {
       payload: {}
     };
 
-    await expect(store.complete(lease, { output: "done" })).resolves.toBeUndefined();
+    await expect(store.complete(lease, {
+      output: "done",
+      providerId: "openai",
+      modelId: "test-model",
+      contextHash: "a".repeat(64),
+      inputTokens: 123,
+      outputTokens: 45,
+      estimatedCostMicros: 67
+    })).resolves.toBeUndefined();
     expect(calls[2].sql).toContain("lease_token = $4::uuid");
+    expect(calls[2].sql).toContain("estimated_cost_micros = $11");
+    expect(calls[2].values?.slice(5)).toEqual([
+      "openai", "test-model", "a".repeat(64), 123, 45, 67
+    ]);
     expect(calls[3].sql).toContain("UPDATE workflow_tasks");
     expect(calls[3].sql).toContain("status = 'completed'");
     expect(calls[4].sql).toBe("COMMIT");
