@@ -74,10 +74,13 @@ describe("PostgresAgentJobStore", () => {
     });
     expect(calls[0].sql).toBe("BEGIN");
     expect(calls[1].sql).toContain("set_config('app.tenant_id'");
-    expect(calls[2].sql).toContain("FOR UPDATE OF ar, wt SKIP LOCKED");
-    expect(calls[2].sql).toContain("wt.available_at <= clock_timestamp()");
-    expect(calls[2].values).toEqual([tenantId, "worker-a", 15_000]);
-    expect(calls[3].sql).toBe("COMMIT");
+    expect(calls[2].sql).toContain("ar.lease_expires_at <= clock_timestamp()");
+    expect(calls[2].sql).toContain("INSERT INTO agent_runs");
+    expect(calls[2].values).toEqual([tenantId]);
+    expect(calls[3].sql).toContain("FOR UPDATE OF ar, wt SKIP LOCKED");
+    expect(calls[3].sql).toContain("wt.available_at <= clock_timestamp()");
+    expect(calls[3].values).toEqual([tenantId, "worker-a", 15_000]);
+    expect(calls[4].sql).toBe("COMMIT");
     expect(release).toHaveBeenCalledOnce();
   });
 
