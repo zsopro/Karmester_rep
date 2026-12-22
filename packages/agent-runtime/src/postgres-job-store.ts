@@ -146,7 +146,10 @@ export class PostgresAgentJobStore implements AgentJobStore {
           SELECT
             ar.id, ar.tenant_id, ar.project_id, ar.workflow_run_id, ar.task_id,
             ar.agent_profile_id, ar.attempt_number, wt.max_attempts,
-            wt.input, wt.budget, wt.title
+            wt.input, wt.budget, wt.title, wt.description,
+            ap.allowed_tools, ap.permission_scopes, ap.allowed_providers,
+            ap.context_budget_tokens, ap.output_tokens, ap.max_estimated_cost_micros,
+            ap.require_structured_output, ap.allow_side_effects
           FROM agent_runs ar
           JOIN workflow_tasks wt
             ON wt.id = ar.task_id
@@ -181,7 +184,10 @@ export class PostgresAgentJobStore implements AgentJobStore {
           RETURNING
             ar.id, ar.tenant_id, ar.project_id, ar.workflow_run_id, ar.task_id,
             ar.agent_profile_id, ar.attempt_number, ar.lease_token,
-            c.max_attempts, c.input, c.budget, c.title
+            c.max_attempts, c.input, c.budget, c.title, c.description,
+            c.allowed_tools, c.permission_scopes, c.allowed_providers,
+            c.context_budget_tokens, c.output_tokens, c.max_estimated_cost_micros,
+            c.require_structured_output, c.allow_side_effects
         ),
         task_claimed AS (
           UPDATE workflow_tasks wt
@@ -197,7 +203,19 @@ export class PostgresAgentJobStore implements AgentJobStore {
         SELECT
           c.id, c.tenant_id, c.project_id, c.workflow_run_id, c.task_id,
           c.agent_profile_id, c.attempt_number, c.lease_token, c.max_attempts,
-          jsonb_build_object('title', c.title, 'input', c.input, 'budget', c.budget) AS payload
+          jsonb_build_object(
+            'task', jsonb_build_object('title', c.title, 'description', c.description, 'input', c.input, 'budget', c.budget),
+            'agentProfile', jsonb_build_object(
+              'allowedTools', c.allowed_tools,
+              'permissionScopes', c.permission_scopes,
+              'allowedProviders', c.allowed_providers,
+              'contextBudgetTokens', c.context_budget_tokens,
+              'outputTokens', c.output_tokens,
+              'maxEstimatedCostMicros', c.max_estimated_cost_micros,
+              'requireStructuredOutput', c.require_structured_output,
+              'allowSideEffects', c.allow_side_effects
+            )
+          ) AS payload
         FROM claimed c
         JOIN task_claimed tc ON tc.id = c.task_id`,
         [this.tenantId, workerId, leaseMs]
