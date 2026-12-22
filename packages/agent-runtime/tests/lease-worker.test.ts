@@ -94,17 +94,31 @@ describe("AgentLeaseWorker", () => {
   it("waits for an in-flight heartbeat before acknowledging completion", async () => {
     vi.useFakeTimers();
     let releaseHeartbeat!: (owned: boolean) => void;
+    let releaseExecution!: (result: unknown) => void;
+    let executionStarted!: () => void;
+    const started = new Promise<void>((resolve) => { executionStarted = resolve; });
     const pendingHeartbeat = new Promise<boolean>((resolve) => {
       releaseHeartbeat = resolve;
     });
+    const pendingExecution = new Promise<unknown>((resolve) => {
+      releaseExecution = resolve;
+    });
     const store = createStore({ heartbeat: vi.fn(() => pendingHeartbeat) });
     const worker = new AgentLeaseWorker(store, {
-      execute: async () => ({ output: "finished" })
+      execute: async () => {
+        executionStarted();
+        return pendingExecution;
+      }
     }, { workerId: "worker-1", leaseMs: 10_000, heartbeatMs: 2_000 });
 
     const pending = worker.runOnce();
-    await Promise.resolve();
+    await started;
     await vi.advanceTimersByTimeAsync(2_000);
+    expect(store.heartbeat).toHaveBeenCalledTimes(1);
+
+    // The handler now completes while the lease renewal is still unresolved.
+    releaseExecution({ output: "finished" });
+    await Promise.resolve();
     await Promise.resolve();
     expect(store.complete).not.toHaveBeenCalled();
 
