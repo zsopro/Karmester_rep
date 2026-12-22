@@ -73,6 +73,7 @@ describe("PostgresAgentJobStore", () => {
     expect(calls[0].sql).toBe("BEGIN");
     expect(calls[1].sql).toContain("set_config('app.tenant_id'");
     expect(calls[2].sql).toContain("FOR UPDATE OF ar, wt SKIP LOCKED");
+    expect(calls[2].sql).toContain("wt.available_at <= clock_timestamp()");
     expect(calls[2].values).toEqual([tenantId, "worker-a", 15_000]);
     expect(calls[3].sql).toBe("COMMIT");
     expect(release).toHaveBeenCalledOnce();
