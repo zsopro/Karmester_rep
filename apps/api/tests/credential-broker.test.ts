@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createCredentialKeyringFromJson,
   createSingleKeyKeyring,
   decryptCredentialSecret,
   encryptCredentialSecret
@@ -43,6 +44,27 @@ describe("credential encryption", () => {
 
     expect(() => createSingleKeyKeyring(Buffer.alloc(16, 1).toString("base64")))
       .toThrow("CREDENTIAL_ENCRYPTION_KEY_MUST_BE_32_BYTES");
+  });
+
+
+  it("loads a versioned keyring and validates its active key", () => {
+    const oldKey = Buffer.alloc(32, 1).toString("base64");
+    const activeKey = Buffer.alloc(32, 2).toString("base64");
+    const keyring = createCredentialKeyringFromJson(JSON.stringify({
+      activeVersion: 2,
+      keys: { "1": oldKey, "2": activeKey }
+    }));
+    expect(keyring.activeVersion).toBe(2);
+    expect(keyring.keys.size).toBe(2);
+    expect(keyring.keys.get(1)?.byteLength).toBe(32);
+    expect(keyring.keys.get(2)?.byteLength).toBe(32);
+
+    expect(() => createCredentialKeyringFromJson(JSON.stringify({
+      activeVersion: 3,
+      keys: { "1": oldKey }
+    }))).toThrow("ACTIVE_CREDENTIAL_KEY_MISSING");
+    expect(() => createCredentialKeyringFromJson("{invalid"))
+      .toThrow("INVALID_CREDENTIAL_KEYRING_JSON");
   });
 
   it("loads an explicitly versioned keyring", () => {
