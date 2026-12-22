@@ -67,6 +67,72 @@ export class PostgresAgentJobStore implements AgentJobStore {
     }
   }
 
+  /**
+   * Converts expired running attempts into a failed historical run and creates
+   * the next attempt in the same transaction. The old fencing token is cleared
+   * before any new worker can claim the replacement attempt.
+   */
+  private async recoverExpiredLeases(client: PgClientLike): Promise<void> {
+    await client.query(
+      `WITH expired AS (
+        UPDATE agent_runs ar
+        SET status = 'failed',
+            error_code = 'AGENT_LEASE_EXPIRED',
+            retryable = true,
+            worker_id = NULL,
+            lease_token = NULL,
+            lease_expires_at = NULL,
+            heartbeat_at = NULL,
+            finished_at = clock_timestamp()
+        FROM workflow_tasks wt
+        WHERE ar.task_id = wt.id
+          AND ar.tenant_id = $1
+          AND wt.tenant_id = $1
+          AND ar.status = 'running'
+          AND ar.lease_expires_at <= clock_timestamp()
+        RETURNING
+          ar.task_id, ar.project_id, ar.workflow_run_id, ar.agent_profile_id,
+          ar.attempt_number, wt.max_attempts
+      ),
+      task_recovery AS (
+        UPDATE workflow_tasks wt
+        SET status = CASE
+              WHEN e.attempt_number < e.max_attempts THEN 'ready'::workflow_task_status
+              ELSE 'failed'::workflow_task_status
+            END,
+            attempt_count = CASE
+              WHEN e.attempt_number < e.max_attempts THEN attempt_count + 1
+              ELSE attempt_count
+            END,
+            available_at = CASE
+              WHEN e.attempt_number < e.max_attempts
+                THEN clock_timestamp() + interval '5 seconds'
+              ELSE available_at
+            END,
+            finished_at = CASE
+              WHEN e.attempt_number < e.max_attempts THEN NULL
+              ELSE clock_timestamp()
+            END,
+            updated_at = clock_timestamp()
+        FROM expired e
+        WHERE wt.id = e.task_id
+          AND wt.tenant_id = $1
+          AND wt.status = 'running'
+        RETURNING wt.id
+      )
+      INSERT INTO agent_runs (
+        tenant_id, project_id, workflow_run_id, task_id, agent_profile_id,
+        attempt_number, status
+      )
+      SELECT $1, e.project_id, e.workflow_run_id, e.task_id, e.agent_profile_id,
+             e.attempt_number + 1, 'queued'
+      FROM expired e
+      JOIN task_recovery tr ON tr.id = e.task_id
+      WHERE e.attempt_number < e.max_attempts`,
+      [this.tenantId]
+    );
+  }
+
   async claimNext(workerId: string, leaseMs: number): Promise<AgentJobLease | null> {
     if (!workerId.trim() || workerId.length > 160) throw new Error("INVALID_AGENT_WORKER_ID");
     if (!Number.isSafeInteger(leaseMs) || leaseMs < 3_000 || leaseMs > 300_000) {
@@ -74,6 +140,7 @@ export class PostgresAgentJobStore implements AgentJobStore {
     }
 
     return this.inTenant(async (client) => {
+      await this.recoverExpiredLeases(client);
       const result = await client.query<ClaimedAgentRun>(
         `WITH candidate AS (
           SELECT
