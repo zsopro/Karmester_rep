@@ -20,6 +20,9 @@ export interface AgentRuntimeRequest {
   toolRegistry: ToolRegistry;
   contextSegments: readonly ContextSegment[];
   contextBudgetTokens: number;
+  maxTotalInputTokens?: number;
+  maxTotalOutputTokens?: number;
+  maxDurationMs?: number;
   systemInstruction: string;
   taskInstruction: string;
   modelSelection: Omit<ModelSelectionRequest, "inputTokens">;
@@ -49,6 +52,26 @@ export interface AgentRuntimeResult {
  */
 export class AgentRuntime {
   async run(request: AgentRuntimeRequest): Promise<AgentRuntimeResult> {
+    const maxToolRounds = request.maxToolRounds ?? 6;
+    if (!Number.isSafeInteger(maxToolRounds) || maxToolRounds < 0 || maxToolRounds > 12) {
+      throw new Error("INVALID_AGENT_TOOL_ROUND_LIMIT");
+    }
+    const maxDurationMs = request.maxDurationMs ?? 900_000;
+    const maxTotalInputTokens = request.maxTotalInputTokens ?? request.contextBudgetTokens * (maxToolRounds + 1);
+    const maxTotalOutputTokens = request.maxTotalOutputTokens ?? request.modelSelection.outputTokens;
+    if (!Number.isSafeInteger(maxDurationMs) || maxDurationMs < 1 || maxDurationMs > 3_600_000) {
+      throw new Error("INVALID_AGENT_DURATION_BUDGET");
+    }
+    if (!Number.isSafeInteger(maxTotalInputTokens) || maxTotalInputTokens < 1 ||
+      !Number.isSafeInteger(maxTotalOutputTokens) || maxTotalOutputTokens < 1) {
+      throw new Error("INVALID_AGENT_TOKEN_BUDGET");
+    }
+    const startedAt = Date.now();
+    const assertWithinBudget = (): void => {
+      assertWithinBudget();
+      if (Date.now() - startedAt > maxDurationMs) throw new Error("AGENT_TIME_BUDGET_EXCEEDED");
+    };
+
     const systemInstruction = redactSecrets(request.systemInstruction);
     const taskInstruction = redactSecrets(request.taskInstruction);
     const systemTokens = estimateTokens(systemInstruction.text);
@@ -78,11 +101,6 @@ export class AgentRuntime {
       inputTokens: totalInputEstimate
     });
     const provider = request.providerRegistry.get(selection.model.provider);
-    const maxToolRounds = request.maxToolRounds ?? 6;
-    if (!Number.isSafeInteger(maxToolRounds) || maxToolRounds < 0 || maxToolRounds > 12) {
-      throw new Error("INVALID_AGENT_TOOL_ROUND_LIMIT");
-    }
-
     let inputTokens = 0;
     let outputTokens = 0;
     let toolCallsExecuted = 0;
@@ -91,12 +109,14 @@ export class AgentRuntime {
       .join("\n\n");
 
     for (let round = 0; round <= maxToolRounds; round += 1) {
-      if (request.signal?.aborted) throw new Error("AGENT_EXECUTION_CANCELLED");
+      assertWithinBudget();
+      const remainingOutputTokens = maxTotalOutputTokens - outputTokens;
+      if (remainingOutputTokens < 1) throw new Error("AGENT_OUTPUT_TOKEN_BUDGET_EXCEEDED");
       const response = await provider.generate({
         modelId: selection.model.id,
         systemInstruction: systemInstruction.text,
         input: conversation,
-        maxOutputTokens: request.modelSelection.outputTokens,
+        maxOutputTokens: Math.min(request.modelSelection.outputTokens, remainingOutputTokens),
         temperature: request.temperature,
         responseFormat: "text",
         signal: request.signal
@@ -109,6 +129,13 @@ export class AgentRuntime {
       if (response.finishReason === "provider_error") throw new Error("MODEL_PROVIDER_EXECUTION_FAILED");
       inputTokens += response.inputTokens;
       outputTokens += response.outputTokens;
+      if (inputTokens > maxTotalInputTokens) throw new Error("AGENT_INPUT_TOKEN_BUDGET_EXCEEDED");
+      if (outputTokens > maxTotalOutputTokens) throw new Error("AGENT_OUTPUT_TOKEN_BUDGET_EXCEEDED");
+      const actualEstimatedCost = estimateModelCostMicros(selection.model, inputTokens, outputTokens);
+      if (request.modelSelection.maxEstimatedCostMicros !== undefined &&
+        actualEstimatedCost > request.modelSelection.maxEstimatedCostMicros) {
+        throw new Error("AGENT_COST_BUDGET_EXCEEDED");
+      }
 
       const toolCalls = response.toolCalls ?? [];
       if (toolCalls.length > 16) throw new Error("AGENT_TOOL_CALL_LIMIT_REACHED");
@@ -131,12 +158,14 @@ export class AgentRuntime {
 
       if (round === maxToolRounds) throw new Error("AGENT_TOOL_ROUND_LIMIT_REACHED");
       for (const call of toolCalls) {
+        assertWithinBudget();
         const toolOutput = await request.toolRegistry.execute(
           call.name,
           call.input,
           { ...request.toolContext, signal: request.signal },
           request.toolPolicy
         );
+        assertWithinBudget();
         toolCallsExecuted += 1;
         const safeToolOutput = redactSecrets(JSON.stringify(toolOutput));
         conversation += `\n\n[tool-call:${call.name}]\n${safeToolOutput.text}`;
