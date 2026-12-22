@@ -68,7 +68,7 @@ export class AgentRuntime {
     }
     const startedAt = Date.now();
     const assertWithinBudget = (): void => {
-      assertWithinBudget();
+      if (request.signal?.aborted) throw new Error("AGENT_EXECUTION_CANCELLED");
       if (Date.now() - startedAt > maxDurationMs) throw new Error("AGENT_TIME_BUDGET_EXCEEDED");
     };
 
@@ -121,7 +121,7 @@ export class AgentRuntime {
         responseFormat: "text",
         signal: request.signal
       });
-      if (request.signal?.aborted) throw new Error("AGENT_EXECUTION_CANCELLED");
+      assertWithinBudget();
       if (
         !Number.isSafeInteger(response.inputTokens) || response.inputTokens < 0 ||
         !Number.isSafeInteger(response.outputTokens) || response.outputTokens < 0
