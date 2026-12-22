@@ -1,5 +1,6 @@
 export interface AgentJobLease {
   jobId: string;
+  workerId: string;
   tenantId: string;
   projectId: string;
   workflowRunId: string;
