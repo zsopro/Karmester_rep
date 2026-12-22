@@ -7,6 +7,7 @@ import {
 
 const lease: AgentJobLease = {
   jobId: "job-1",
+  workerId: "worker-1",
   tenantId: "tenant-1",
   projectId: "project-1",
   workflowRunId: "workflow-1",
