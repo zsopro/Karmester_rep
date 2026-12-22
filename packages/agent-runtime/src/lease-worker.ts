@@ -58,6 +58,8 @@ function safeFailureCode(error: unknown): string {
 export class AgentLeaseWorker {
   private activeController: AbortController | undefined;
   private stopped = false;
+  private loopRunning = false;
+  private wakeLoop: (() => void) | undefined;
 
   constructor(
     private readonly store: AgentJobStore,
@@ -140,8 +142,43 @@ export class AgentLeaseWorker {
     }
   }
 
+  /**
+   * Polls durable storage until stop() is called. Multiple processes scale out
+   * safely because the database claim operation is atomic and fenced.
+   */
+  async runLoop(idlePollMs = 1_000): Promise<void> {
+    if (!Number.isSafeInteger(idlePollMs) || idlePollMs < 100 || idlePollMs > 30_000) {
+      throw new Error("INVALID_AGENT_WORKER_POLL_INTERVAL");
+    }
+    if (this.loopRunning) throw new Error("AGENT_WORKER_LOOP_ALREADY_RUNNING");
+    if (this.stopped) throw new Error("AGENT_WORKER_STOPPED");
+
+    this.loopRunning = true;
+    try {
+      while (!this.stopped) {
+        const outcome = await this.runOnce();
+        if (outcome.status !== "idle" || this.stopped) continue;
+
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(() => {
+            this.wakeLoop = undefined;
+            resolve();
+          }, idlePollMs);
+          this.wakeLoop = () => {
+            clearTimeout(timer);
+            this.wakeLoop = undefined;
+            resolve();
+          };
+        });
+      }
+    } finally {
+      this.loopRunning = false;
+    }
+  }
+
   stop(): void {
     this.stopped = true;
+    this.wakeLoop?.();
     this.activeController?.abort(new Error("AGENT_EXECUTION_CANCELLED"));
   }
 }
