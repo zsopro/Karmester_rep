@@ -243,11 +243,34 @@ export class PostgresAgentJobStore implements AgentJobStore {
     const serialized = JSON.stringify(resultValue ?? null);
     const safeSummary = redactSecrets(serialized).text.slice(0, 8_000);
     const taskResult = JSON.stringify({ summary: safeSummary });
+    const metadata = typeof resultValue === "object" && resultValue !== null
+      ? resultValue as Record<string, unknown>
+      : {};
+    const providerId = typeof metadata.providerId === "string" ? metadata.providerId.slice(0, 100) : null;
+    const modelId = typeof metadata.modelId === "string" ? metadata.modelId.slice(0, 160) : null;
+    const contextHash = typeof metadata.contextHash === "string" && /^[a-f0-9]{64}$/.test(metadata.contextHash)
+      ? metadata.contextHash
+      : null;
+    const inputTokens = Number.isSafeInteger(metadata.inputTokens) && Number(metadata.inputTokens) >= 0
+      ? Number(metadata.inputTokens)
+      : 0;
+    const outputTokens = Number.isSafeInteger(metadata.outputTokens) && Number(metadata.outputTokens) >= 0
+      ? Number(metadata.outputTokens)
+      : 0;
+    const estimatedCostMicros = Number.isSafeInteger(metadata.estimatedCostMicros) && Number(metadata.estimatedCostMicros) >= 0
+      ? Number(metadata.estimatedCostMicros)
+      : 0;
     await this.inTenant(async (client) => {
       const completed = await client.query<{ task_id: string }>(
         `UPDATE agent_runs
          SET status = 'completed',
              output_summary = $5,
+             provider_id = $6,
+             model_id = $7,
+             context_hash = $8,
+             input_tokens = $9,
+             output_tokens = $10,
+             estimated_cost_micros = $11,
              worker_id = NULL,
              lease_token = NULL,
              lease_expires_at = NULL,
@@ -261,7 +284,10 @@ export class PostgresAgentJobStore implements AgentJobStore {
            AND status = 'running'
            AND lease_expires_at > clock_timestamp()
          RETURNING task_id`,
-        [lease.jobId, this.tenantId, lease.workerId, lease.leaseToken, safeSummary]
+        [
+          lease.jobId, this.tenantId, lease.workerId, lease.leaseToken, safeSummary,
+          providerId, modelId, contextHash, inputTokens, outputTokens, estimatedCostMicros
+        ]
       );
       const taskId = completed.rows[0]?.task_id;
       if (!taskId) throw new Error("AGENT_LEASE_LOST");
