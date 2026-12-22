@@ -93,26 +93,45 @@ export class PostgresAgentJobStore implements AgentJobStore {
           WHERE ar.tenant_id = $1
             AND ar.status = 'queued'
             AND ar.attempt_number <= wt.max_attempts
+            AND wt.status IN ('ready', 'pending')
           ORDER BY ar.created_at ASC, ar.id ASC
           FOR UPDATE OF ar SKIP LOCKED
           LIMIT 1
+        ),
+        claimed AS (
+          UPDATE agent_runs ar
+          SET status = 'running',
+              worker_id = $2,
+              lease_token = gen_random_uuid(),
+              lease_expires_at = clock_timestamp() + ($3::integer * interval '1 millisecond'),
+              heartbeat_at = clock_timestamp(),
+              started_at = COALESCE(ar.started_at, clock_timestamp())
+          FROM candidate c
+          WHERE ar.id = c.id
+            AND ar.tenant_id = c.tenant_id
+            AND ar.status = 'queued'
+          RETURNING
+            ar.id, ar.tenant_id, ar.project_id, ar.workflow_run_id, ar.task_id,
+            ar.agent_profile_id, ar.attempt_number, ar.lease_token,
+            c.max_attempts, c.input, c.budget, c.title
+        ),
+        task_claimed AS (
+          UPDATE workflow_tasks wt
+          SET status = 'running',
+              started_at = COALESCE(wt.started_at, clock_timestamp()),
+              updated_at = clock_timestamp()
+          FROM claimed c
+          WHERE wt.id = c.task_id
+            AND wt.tenant_id = c.tenant_id
+            AND wt.status IN ('ready', 'pending')
+          RETURNING wt.id
         )
-        UPDATE agent_runs ar
-        SET status = 'running',
-            worker_id = $2,
-            lease_token = gen_random_uuid(),
-            lease_expires_at = clock_timestamp() + ($3::integer * interval '1 millisecond'),
-            heartbeat_at = clock_timestamp(),
-            started_at = COALESCE(ar.started_at, clock_timestamp())
-        FROM candidate c
-        WHERE ar.id = c.id
-          AND ar.tenant_id = c.tenant_id
-          AND ar.status = 'queued'
-        RETURNING
-          ar.id, ar.tenant_id, ar.project_id, ar.workflow_run_id, ar.task_id,
-          ar.agent_profile_id, ar.attempt_number, ar.lease_token,
-          c.max_attempts,
-          jsonb_build_object('title', c.title, 'input', c.input, 'budget', c.budget) AS payload`,
+        SELECT
+          c.id, c.tenant_id, c.project_id, c.workflow_run_id, c.task_id,
+          c.agent_profile_id, c.attempt_number, c.lease_token, c.max_attempts,
+          jsonb_build_object('title', c.title, 'input', c.input, 'budget', c.budget) AS payload
+        FROM claimed c
+        JOIN task_claimed tc ON tc.id = c.task_id`,
         [this.tenantId, workerId, leaseMs]
       );
 
@@ -155,8 +174,9 @@ export class PostgresAgentJobStore implements AgentJobStore {
   async complete(lease: AgentJobLease, resultValue: unknown): Promise<void> {
     const serialized = JSON.stringify(resultValue ?? null);
     const safeSummary = redactSecrets(serialized).text.slice(0, 8_000);
+    const taskResult = JSON.stringify({ summary: safeSummary });
     await this.inTenant(async (client) => {
-      const result = await client.query(
+      const completed = await client.query<{ task_id: string }>(
         `UPDATE agent_runs
          SET status = 'completed',
              output_summary = $5,
@@ -171,10 +191,25 @@ export class PostgresAgentJobStore implements AgentJobStore {
            AND worker_id = $3
            AND lease_token = $4::uuid
            AND status = 'running'
-           AND lease_expires_at > clock_timestamp()`,
+           AND lease_expires_at > clock_timestamp()
+         RETURNING task_id`,
         [lease.jobId, this.tenantId, lease.workerId, lease.leaseToken, safeSummary]
       );
-      if (result.rowCount !== 1) throw new Error("AGENT_LEASE_LOST");
+      const taskId = completed.rows[0]?.task_id;
+      if (!taskId) throw new Error("AGENT_LEASE_LOST");
+
+      const task = await client.query(
+        `UPDATE workflow_tasks
+         SET status = 'completed',
+             result = $3::jsonb,
+             finished_at = clock_timestamp(),
+             updated_at = clock_timestamp()
+         WHERE id = $1
+           AND tenant_id = $2
+           AND status = 'running'`,
+        [taskId, this.tenantId, taskResult]
+      );
+      if (task.rowCount !== 1) throw new Error("AGENT_TASK_STATE_CONFLICT");
     });
   }
 
@@ -183,7 +218,13 @@ export class PostgresAgentJobStore implements AgentJobStore {
       ? failure.code
       : "AGENT_JOB_EXECUTION_FAILED";
     await this.inTenant(async (client) => {
-      const result = await client.query(
+      const failed = await client.query<{
+        task_id: string;
+        project_id: string;
+        workflow_run_id: string;
+        agent_profile_id: string;
+        attempt_number: number;
+      }>(
         `UPDATE agent_runs
          SET status = 'failed',
              error_code = $5,
@@ -198,10 +239,44 @@ export class PostgresAgentJobStore implements AgentJobStore {
            AND worker_id = $3
            AND lease_token = $4::uuid
            AND status = 'running'
-           AND lease_expires_at > clock_timestamp()`,
+           AND lease_expires_at > clock_timestamp()
+         RETURNING task_id, project_id, workflow_run_id, agent_profile_id, attempt_number`,
         [lease.jobId, this.tenantId, lease.workerId, lease.leaseToken, code, failure.retryable]
       );
-      if (result.rowCount !== 1) throw new Error("AGENT_LEASE_LOST");
+      const failedRun = failed.rows[0];
+      if (!failedRun) throw new Error("AGENT_LEASE_LOST");
+
+      const canRetry = failure.retryable && failedRun.attempt_number < lease.maxAttempts;
+      const task = await client.query(
+        `UPDATE workflow_tasks
+         SET status = $3::workflow_task_status,
+             attempt_count = CASE WHEN $3 = 'ready' THEN attempt_count + 1 ELSE attempt_count END,
+             available_at = CASE WHEN $3 = 'ready' THEN clock_timestamp() + interval '5 seconds' ELSE available_at END,
+             finished_at = CASE WHEN $3 = 'failed' THEN clock_timestamp() ELSE NULL END,
+             updated_at = clock_timestamp()
+         WHERE id = $1
+           AND tenant_id = $2
+           AND status = 'running'`,
+        [failedRun.task_id, this.tenantId, canRetry ? "ready" : "failed"]
+      );
+      if (task.rowCount !== 1) throw new Error("AGENT_TASK_STATE_CONFLICT");
+
+      if (canRetry) {
+        await client.query(
+          `INSERT INTO agent_runs (
+             tenant_id, project_id, workflow_run_id, task_id, agent_profile_id,
+             attempt_number, status
+           ) VALUES ($1, $2, $3, $4, $5, $6, 'queued')`,
+          [
+            this.tenantId,
+            failedRun.project_id,
+            failedRun.workflow_run_id,
+            failedRun.task_id,
+            failedRun.agent_profile_id,
+            failedRun.attempt_number + 1
+          ]
+        );
+      }
     });
   }
 }
