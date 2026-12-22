@@ -94,6 +94,7 @@ export class PostgresAgentJobStore implements AgentJobStore {
             AND ar.status = 'queued'
             AND ar.attempt_number <= wt.max_attempts
             AND wt.status IN ('ready', 'pending')
+            AND wt.available_at <= clock_timestamp()
           ORDER BY ar.created_at ASC, ar.id ASC
           FOR UPDATE OF ar, wt SKIP LOCKED
           LIMIT 1
