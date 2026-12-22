@@ -14,18 +14,21 @@ A felhasználó jóváhagyta az M06 teljes lezárását, majd az M07–M08 végr
 
 - `AgentLeaseWorker`: determinisztikus heartbeat/completion race-kezelés, worker polling loop, idle backoff és graceful stop.
 - `PostgresAgentJobStore`: tenant-RLS tranzakciók, atomikus `SKIP LOCKED` claim, worker-ID/fencing-token alapú heartbeat és acknowledgement.
-- Sikeres run/task tranzakciós lezárás; retryable hiba esetén új attempt létrehozása és késleltetett újrafuttatás.
+- Sikeres run/task tranzakciós lezárás; retryable hiba esetén új attempt létrehozása és késleltetett újrafuttatás; lejárt lease recovery első SQL implementációja.
 - API: tenant-scoped agent run queue és cancel végpont CSRF/RBAC és audit mellett.
-- Regressziós tesztek az adapterhez, lease-fencinghez, retryhoz és worker shutdownhoz.
+- `DatabaseToolAuditSink`: hash-only tool audit DB adapter.
+- `AgentRuntime`: kumulatív token-, becsült költség- és időkeret enforcement.
+- Agent run completion során provider/model/context hash/token/költség provenance mezők mentése.
+- Regressziós tesztek az adapterhez, lease-fencinghez, retryhoz, worker shutdownhoz és budget enforcementhez.
 - `M06_FINALIZATION_TRACKER.md`: a 2026-12-22-i implementáció és CI bizonyíték rögzítve.
 - `M07_M08_EXECUTION_PLAN.md`: részletes, függőséghelyes M07/M08 végrehajtási terv, acceptance gate-ekkel.
 - CI concurrency: `cancel-in-progress: false`.
 
 ## CI bizonyíték
 
-- `04a0fd761c2e6786da707906736d1c7cc9185638`: CI [51015520674](https://github.com/zsopro/Karmester_rep/actions/runs/51015520674) – SUCCESS. Migrációk, RLS teszt role, typecheck, unit/contract tesztek és build zöld.
-- Ez a CI a dokumentációs frissítés előtti kódállapotot igazolja; a mostani dokumentációs commit után új CI futás indul.
-- A CI siker nem helyettesíti a hiányzó PostgreSQL concurrency/E2E/security acceptance teszteket.
+- `df4509dfcc378921f7eaad0ae6b3c0d4721a5b44`: CI [51016591518](https://github.com/zsopro/Karmester_rep/actions/runs/51016591518) – SUCCESS. Migrációk, RLS teszt role, typecheck, unit/contract tesztek és build zöld.
+- A CI siker nem helyettesíti a hiányzó valódi PostgreSQL concurrency/E2E/security acceptance teszteket.
+- A dokumentációs frissítés utáni új CI futást külön ellenőrizzük.
 
 ## M06 állapot
 
@@ -35,12 +38,12 @@ A felhasználó jóváhagyta az M06 teljes lezárását, majd az M07–M08 végr
 - [x] Credential Broker AES-256-GCM és tenant-kötött AAD alap.
 - [x] AgentLeaseWorker koordinátor alap és unit tesztek.
 - [x] PostgreSQL-alapú atomikus claim/heartbeat/complete/fail adapter első implementációja; a valódi concurrency integrációs teszt még nyitott.
-- [~] Worker polling loop és graceful stop; külön production worker process és orphan recovery még nyitott.
-- [~] Agent run queue/cancel API; a teljes runtime végrehajtási lánc még nyitott.
+- [~] Worker polling loop és graceful stop; külön production worker process nyitott, orphan recovery SQL első változata implementálva, DB concurrency teszt nyitott.
+- [~] Agent run queue/cancel API; a teljes workflow dispatch és runtime végrehajtási lánc még nyitott.
 - [ ] AgentRuntime/ProviderRegistry/ToolRegistry/SandboxRunner tényleges API/worker bekötése.
-- [ ] DB-persistáló tool audit és teljes AgentResult/artifact/provenance.
+- [~] DB-persistáló tool audit sink implementálva, de workerbe injektálása nyitott; AgentResult usage provenance részleges, artifact store nyitott.
 - [ ] Credential Broker production keyring startup integráció.
-- [ ] Futás közbeni token/idő/költség enforcement.
+- [~] Runtime token/idő/költség enforcement implementálva; valós provider és teljes tartós usage accounting integráció nyitott.
 - [ ] Valódi, izolált container/microVM sandbox transport és negatív tesztek.
 - [ ] Workflow → agent → provider → tool → sandbox → result → audit E2E.
 - [ ] M06 security acceptance és reprodukálható CI evidence.
