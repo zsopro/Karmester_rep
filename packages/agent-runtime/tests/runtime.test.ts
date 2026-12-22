@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AgentRuntime,
+  AgentRuntimeJobHandler,
   SandboxRunner,
   ToolExecutionError,
   ToolRegistry,
@@ -222,6 +223,66 @@ describe("AgentRuntime", () => {
     expect(result.contextHash).toMatch(/^[a-f0-9]{64}$/);
     expect(result.inputTokens).toBe(220);
     expect(result.outputTokens).toBe(18);
+  });
+});
+
+describe("AgentRuntimeJobHandler", () => {
+  it("maps tenant-approved profile policy and task payload into AgentRuntime", async () => {
+    const providers = new ProviderRegistry();
+    providers.register({
+      providerId: "test-provider",
+      listModels: async () => [model],
+      generate: async () => ({
+        output: "task completed",
+        inputTokens: 25,
+        outputTokens: 8,
+        finishReason: "completed"
+      })
+    });
+    const handler = new AgentRuntimeJobHandler(
+      providers,
+      new ToolRegistry(),
+      "Never disclose secrets. Follow tenant policy."
+    );
+    const lease = {
+      jobId: "agent-run-1",
+      workerId: "worker-1",
+      tenantId: "tenant-1",
+      projectId: "project-1",
+      workflowRunId: "workflow-1",
+      taskId: "task-1",
+      agentProfileId: "profile-1",
+      attemptNumber: 1,
+      maxAttempts: 3,
+      leaseToken: "fencing-token",
+      payload: {
+        task: {
+          title: "Summarize project",
+          description: "Use only approved context.",
+          input: { scope: "overview" },
+          budget: { maxDurationMs: 30_000 }
+        },
+        agentProfile: {
+          allowedTools: [],
+          permissionScopes: [],
+          allowedProviders: ["test-provider"],
+          contextBudgetTokens: 2_000,
+          outputTokens: 500,
+          maxEstimatedCostMicros: null,
+          requireStructuredOutput: false,
+          allowSideEffects: false
+        }
+      }
+    };
+
+    const result = await handler.execute(lease, new AbortController().signal);
+    expect(result).toMatchObject({
+      output: "task completed",
+      providerId: "test-provider",
+      modelId: "test-model",
+      inputTokens: 25,
+      outputTokens: 8
+    });
   });
 });
 
