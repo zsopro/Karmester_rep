@@ -91,6 +91,28 @@ describe("AgentLeaseWorker", () => {
     expect(store.fail).not.toHaveBeenCalled();
   });
 
+  it("waits for an in-flight heartbeat before acknowledging completion", async () => {
+    vi.useFakeTimers();
+    let releaseHeartbeat!: (owned: boolean) => void;
+    const pendingHeartbeat = new Promise<boolean>((resolve) => {
+      releaseHeartbeat = resolve;
+    });
+    const store = createStore({ heartbeat: vi.fn(() => pendingHeartbeat) });
+    const worker = new AgentLeaseWorker(store, {
+      execute: async () => ({ output: "finished" })
+    }, { workerId: "worker-1", leaseMs: 10_000, heartbeatMs: 2_000 });
+
+    const pending = worker.runOnce();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await Promise.resolve();
+    expect(store.complete).not.toHaveBeenCalled();
+
+    releaseHeartbeat(true);
+    await expect(pending).resolves.toEqual({ status: "completed", jobId: "job-1" });
+    expect(store.complete).toHaveBeenCalledWith(lease, { output: "finished" });
+  });
+
   it("rejects unsafe lease and heartbeat settings", () => {
     const store = createStore();
     const handler = { execute: async () => ({}) };
