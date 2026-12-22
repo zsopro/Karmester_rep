@@ -26,7 +26,19 @@ function createPool(rowCount = 1): { pool: PgPoolLike; calls: Array<{ sql: strin
   const client = {
     query: vi.fn(async <Row>(sql: string, values?: readonly unknown[]): Promise<PgQueryResult<Row>> => {
       calls.push({ sql, values });
-      const rows = sql.includes("WITH candidate") ? [claimedRow as Row] : [];
+      let rows: Row[] = [];
+      if (sql.includes("WITH candidate")) rows = [claimedRow as Row];
+      else if (sql.includes("RETURNING task_id, project_id")) {
+        rows = [{
+          task_id: claimedRow.task_id,
+          project_id: claimedRow.project_id,
+          workflow_run_id: claimedRow.workflow_run_id,
+          agent_profile_id: claimedRow.agent_profile_id,
+          attempt_number: 1
+        } as Row];
+      } else if (sql.includes("RETURNING task_id")) {
+        rows = [{ task_id: claimedRow.task_id } as Row];
+      }
       return { rows, rowCount };
     }),
     release
@@ -107,6 +119,56 @@ describe("PostgresAgentJobStore", () => {
     };
 
     await expect(store.complete(lease, { output: "done" })).rejects.toThrow("AGENT_LEASE_LOST");
+  });
+
+  it("completes the run and its workflow task in the same tenant transaction", async () => {
+    const { pool, calls } = createPool(1);
+    const store = new PostgresAgentJobStore(pool, tenantId);
+    const lease = {
+      jobId: claimedRow.id,
+      workerId: "worker-a",
+      tenantId,
+      projectId: claimedRow.project_id,
+      workflowRunId: claimedRow.workflow_run_id,
+      taskId: claimedRow.task_id,
+      agentProfileId: claimedRow.agent_profile_id,
+      attemptNumber: 1,
+      maxAttempts: 3,
+      leaseToken: claimedRow.lease_token,
+      payload: {}
+    };
+
+    await expect(store.complete(lease, { output: "done" })).resolves.toBeUndefined();
+    expect(calls[2].sql).toContain("lease_token = $4::uuid");
+    expect(calls[3].sql).toContain("UPDATE workflow_tasks");
+    expect(calls[3].sql).toContain("status = 'completed'");
+    expect(calls[4].sql).toBe("COMMIT");
+  });
+
+  it("creates the next queued attempt atomically for a retryable failure", async () => {
+    const { pool, calls } = createPool(1);
+    const store = new PostgresAgentJobStore(pool, tenantId);
+    const lease = {
+      jobId: claimedRow.id,
+      workerId: "worker-a",
+      tenantId,
+      projectId: claimedRow.project_id,
+      workflowRunId: claimedRow.workflow_run_id,
+      taskId: claimedRow.task_id,
+      agentProfileId: claimedRow.agent_profile_id,
+      attemptNumber: 1,
+      maxAttempts: 3,
+      leaseToken: claimedRow.lease_token,
+      payload: {}
+    };
+
+    await expect(store.fail(lease, { code: "TEMPORARY_FAILURE", retryable: true })).resolves.toBeUndefined();
+    expect(calls[2].sql).toContain("UPDATE agent_runs");
+    expect(calls[3].sql).toContain("UPDATE workflow_tasks");
+    expect(calls[3].values?.[2]).toBe("ready");
+    expect(calls[4].sql).toContain("INSERT INTO agent_runs");
+    expect(calls[4].values?.[5]).toBe(2);
+    expect(calls[5].sql).toBe("COMMIT");
   });
 
   it("rejects invalid tenant identifiers before opening a connection", () => {
