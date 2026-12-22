@@ -27,17 +27,19 @@ function createPool(rowCount = 1): { pool: PgPoolLike; calls: Array<{ sql: strin
     query: vi.fn(async <Row>(sql: string, values?: readonly unknown[]): Promise<PgQueryResult<Row>> => {
       calls.push({ sql, values });
       let rows: Row[] = [];
-      if (sql.includes("WITH candidate")) rows = [claimedRow as Row];
-      else if (sql.includes("RETURNING task_id, project_id")) {
-        rows = [{
-          task_id: claimedRow.task_id,
-          project_id: claimedRow.project_id,
-          workflow_run_id: claimedRow.workflow_run_id,
-          agent_profile_id: claimedRow.agent_profile_id,
-          attempt_number: 1
-        } as Row];
-      } else if (sql.includes("RETURNING task_id")) {
-        rows = [{ task_id: claimedRow.task_id } as Row];
+      if (rowCount > 0) {
+        if (sql.includes("WITH candidate")) rows = [claimedRow as Row];
+        else if (sql.includes("RETURNING task_id, project_id")) {
+          rows = [{
+            task_id: claimedRow.task_id,
+            project_id: claimedRow.project_id,
+            workflow_run_id: claimedRow.workflow_run_id,
+            agent_profile_id: claimedRow.agent_profile_id,
+            attempt_number: 1
+          } as Row];
+        } else if (sql.includes("RETURNING task_id")) {
+          rows = [{ task_id: claimedRow.task_id } as Row];
+        }
       }
       return { rows, rowCount };
     }),
