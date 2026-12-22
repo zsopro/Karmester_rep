@@ -242,3 +242,10 @@ export const createAgentProfileRequestSchema = z.object({
 export const updateAgentProfileRequestSchema = createAgentProfileRequestSchema.partial().omit({
   profileKey: true
 });
+
+/** An explicit profile assignment creates one durable queued agent attempt. */
+export const createAgentRunRequestSchema = z.object({
+  agentProfileId: z.string().uuid()
+});
+export type CreateAgentRunRequest = z.infer<typeof createAgentRunRequestSchema>;
+
