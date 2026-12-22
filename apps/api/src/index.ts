@@ -1,4 +1,9 @@
 import { createDatabase } from "@karmester/database";
+import {
+  CredentialBroker,
+  createCredentialKeyringFromJson,
+  createSingleKeyKeyring
+} from "./security/credential-broker.js";
 import { createServer } from "./server.js";
 
 /**
@@ -17,9 +22,22 @@ async function startServer(): Promise<void> {
     throw new Error("DATABASE_URL is required to start the Karmester API.");
   }
 
+  const encodedKeyring = process.env.CREDENTIAL_KEYRING_JSON;
+  const encodedSingleKey = process.env.CREDENTIAL_ENCRYPTION_KEY_BASE64;
+  if (process.env.NODE_ENV === "production" && !encodedKeyring && !encodedSingleKey) {
+    throw new Error("CREDENTIAL_KEYRING_JSON or CREDENTIAL_ENCRYPTION_KEY_BASE64 is required in production.");
+  }
+  const keyring = encodedKeyring
+    ? createCredentialKeyringFromJson(encodedKeyring)
+    : encodedSingleKey
+      ? createSingleKeyKeyring(encodedSingleKey, Number(process.env.CREDENTIAL_KEY_VERSION ?? "1"))
+      : undefined;
+
   const database = createDatabase(connectionString);
+  const credentialBroker = keyring ? new CredentialBroker(database, keyring) : undefined;
   const server = createServer({
     database,
+    credentialBroker,
     secureCookies: process.env.NODE_ENV === "production"
   });
 
