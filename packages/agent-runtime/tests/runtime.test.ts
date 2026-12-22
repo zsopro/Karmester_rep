@@ -106,7 +106,7 @@ describe("AgentRuntime", () => {
   it("enforces cumulative output-token and estimated-cost budgets", async () => {
     const tools = new ToolRegistry();
     const runtime = new AgentRuntime();
-    const makeRequest = (provider: ModelProviderAdapter, modelDescriptor: ModelDescriptor, budget: number) => {
+    const makeRequest = (provider: ModelProviderAdapter, budget: number) => {
       const providers = new ProviderRegistry();
       providers.register(provider);
       return runtime.run({
@@ -137,7 +137,7 @@ describe("AgentRuntime", () => {
         finishReason: "completed"
       })
     };
-    await expect(makeRequest(freeProvider, model, 1_000))
+    await expect(makeRequest(freeProvider, 1_000))
       .rejects.toThrow("AGENT_OUTPUT_TOKEN_BUDGET_EXCEEDED");
 
     const pricedModel = { ...model, inputCostMicrosPerMillion: 1_000_000, outputCostMicrosPerMillion: 1_000_000 };
@@ -151,7 +151,7 @@ describe("AgentRuntime", () => {
         finishReason: "completed"
       })
     };
-    const costRequest = makeRequest(pricedProvider, pricedModel, 100);
+    const costRequest = makeRequest(pricedProvider, 100);
     await expect(costRequest).rejects.toThrow("AGENT_COST_BUDGET_EXCEEDED");
   });
 
