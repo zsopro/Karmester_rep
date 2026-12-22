@@ -139,6 +139,20 @@ describe("AgentLeaseWorker", () => {
     })).toThrow("INVALID_AGENT_HEARTBEAT_INTERVAL");
   });
 
+  it("stops the polling loop promptly while idle", async () => {
+    const store = createStore({ claimNext: vi.fn(async () => null) });
+    const worker = new AgentLeaseWorker(store, {
+      execute: async () => ({})
+    }, { workerId: "worker-1", leaseMs: 10_000, heartbeatMs: 2_000 });
+
+    const loop = worker.runLoop(5_000);
+    await Promise.resolve();
+    await Promise.resolve();
+    worker.stop();
+    await expect(loop).resolves.toBeUndefined();
+    expect(store.claimNext).toHaveBeenCalledTimes(1);
+  });
+
   it("stops future claims and aborts an active execution", async () => {
     const store = createStore();
     let aborted = false;
