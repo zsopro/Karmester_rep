@@ -103,6 +103,58 @@ describe("ToolRegistry", () => {
 });
 
 describe("AgentRuntime", () => {
+  it("enforces cumulative output-token and estimated-cost budgets", async () => {
+    const tools = new ToolRegistry();
+    const runtime = new AgentRuntime();
+    const makeRequest = (provider: ModelProviderAdapter, modelDescriptor: ModelDescriptor, budget: number) => {
+      const providers = new ProviderRegistry();
+      providers.register(provider);
+      return runtime.run({
+        providerRegistry: providers,
+        toolRegistry: tools,
+        contextSegments: [{ id: "task", kind: "task", text: "Perform a bounded task.", priority: 10 }],
+        contextBudgetTokens: 2_000,
+        systemInstruction: "Follow policy.",
+        taskInstruction: "Return a short result.",
+        modelSelection: {
+          outputTokens: 100,
+          requiredCapabilities: ["text"],
+          maxEstimatedCostMicros: budget
+        },
+        maxTotalOutputTokens: 5,
+        toolContext: context,
+        toolPolicy: policy
+      });
+    };
+
+    const freeProvider: ModelProviderAdapter = {
+      providerId: "test-provider",
+      listModels: async () => [model],
+      generate: async () => ({
+        output: "too much",
+        inputTokens: 10,
+        outputTokens: 6,
+        finishReason: "completed"
+      })
+    };
+    await expect(makeRequest(freeProvider, model, 1_000))
+      .rejects.toThrow("AGENT_OUTPUT_TOKEN_BUDGET_EXCEEDED");
+
+    const pricedModel = { ...model, inputCostMicrosPerMillion: 1_000_000, outputCostMicrosPerMillion: 1_000_000 };
+    const pricedProvider: ModelProviderAdapter = {
+      providerId: "test-provider",
+      listModels: async () => [pricedModel],
+      generate: async () => ({
+        output: "costly",
+        inputTokens: 200,
+        outputTokens: 4,
+        finishReason: "completed"
+      })
+    };
+    const costRequest = makeRequest(pricedProvider, pricedModel, 100);
+    await expect(costRequest).rejects.toThrow("AGENT_COST_BUDGET_EXCEEDED");
+  });
+
   it("executes validated tool calls and returns provider/model provenance", async () => {
     let calls = 0;
     const provider: ModelProviderAdapter = {
