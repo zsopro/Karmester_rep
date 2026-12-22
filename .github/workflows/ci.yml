@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: karmester-ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve verification runs; rapid documentation/code commits must queue, not cancel CI.
+  cancel-in-progress: false
 
 jobs:
   verify:
