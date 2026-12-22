@@ -96,3 +96,30 @@ A 51015520674 futásban sikeres volt:
 
 A fenti feladatok mind `OPEN` állapotban maradnak, amíg az elfogadási bizonyíték rendelkezésre nem áll.
 
+## 2026-12-22 – végrehajtási kör 2
+
+**Ellenőrzött commit:** `df4509dfcc378921f7eaad0ae6b3c0d4721a5b44`  
+**CI:** [51016591518 – SUCCESS](https://github.com/zsopro/Karmester_rep/actions/runs/51016591518)
+
+### További implementációk
+
+- `DatabaseToolAuditSink`: a ToolRegistry audit rekordjait tenant scope alatt, kizárólag input/output hash-sel és korlátozott metaadatokkal tárolja.
+- `AgentRuntime`: kumulatív input/output tokenkeret, becsült költségkeret és futásidő-korlát; provider hívás előtt és után, valamint tool végrehajtások körül ellenőrzi a kereteket.
+- `PostgresAgentJobStore.complete`: a provider/model azonosítót, context hash-t, tokenhasználatot és becsült költséget az agent run rekordba menti.
+- A PostgreSQL store claim előtt felismeri a lejárt futásokat; a régi fencing token érvénytelenítése után a taskot újraütemezi, és a próbálkozási limit alapján új attemptet hoz létre.
+- További tesztek a kumulatív token- és költségkeretre, a használati provenance mentésére és a lejárt lease recovery lekérdezési útjára.
+
+### M06 állapot pontosítása
+
+| Terület | Jelenlegi állapot |
+|---|---|
+| DB lease/claim/heartbeat/complete/fail | Első implementáció + unit teszt; valódi PostgreSQL concurrency teszt nyitott |
+| Worker lifecycle | Polling loop és graceful stop kész; külön production worker process nyitott |
+| Agent run API | Queue/cancel végpont kész; workflow dispatch és runtime bekötés nyitott |
+| Tool audit | DB sink implementálva; worker/runtime injektálása nyitott |
+| Budget enforcement | Runtime token/költség/idő keretek implementálva; valós provider és tartós, teljes usage accounting integráció nyitott |
+| Result/provenance | Agent run provider/model/token/cost/context hash mentés implementálva; artifact store és teljes provenance gráf nyitott |
+| Orphan recovery | Lejárt lease helyreállító SQL implementálva; több workeres PostgreSQL integrációs teszt nyitott |
+
+Az M06 elfogadási kapu továbbra sem teljesült. A következő blokkolók: production worker process, valódi provider adapter és runtime wiring, tool audit bekötése, izolált sandbox transport, production credential keyring, teljes DB concurrency/security/E2E teszt.
+
