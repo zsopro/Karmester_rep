@@ -97,6 +97,41 @@ export function createSingleKeyKeyring(encodedKey: string, version = 1): Credent
   return { activeVersion: version, keys: new Map([[version, key]]) };
 }
 
+/** Parses a versioned keyring without ever logging or returning encoded key material. */
+export function createCredentialKeyringFromJson(encodedKeyring: string): CredentialKeyring {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(encodedKeyring);
+  } catch {
+    throw new Error("INVALID_CREDENTIAL_KEYRING_JSON");
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("INVALID_CREDENTIAL_KEYRING_FORMAT");
+  }
+
+  const value = parsed as { activeVersion?: unknown; keys?: unknown };
+  if (!Number.isSafeInteger(value.activeVersion) || Number(value.activeVersion) < 1 ||
+    typeof value.keys !== "object" || value.keys === null || Array.isArray(value.keys)) {
+    throw new Error("INVALID_CREDENTIAL_KEYRING_FORMAT");
+  }
+
+  const keys = new Map<number, Buffer>();
+  for (const [versionText, encoded] of Object.entries(value.keys)) {
+    const version = Number(versionText);
+    if (!/^[1-9][0-9]{0,8}$/.test(versionText) || !Number.isSafeInteger(version) ||
+      typeof encoded !== "string" || !encoded) {
+      throw new Error("INVALID_CREDENTIAL_KEYRING_ENTRY");
+    }
+    const key = Buffer.from(encoded, "base64");
+    validateKey(key);
+    keys.set(version, key);
+  }
+
+  const activeVersion = Number(value.activeVersion);
+  if (!keys.has(activeVersion)) throw new Error("ACTIVE_CREDENTIAL_KEY_MISSING");
+  return { activeVersion, keys };
+}
+
 export class CredentialBroker {
   constructor(
     private readonly database: DatabaseRuntime,
