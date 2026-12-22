@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   jsonb, pgEnum, pgTable, timestamp, uniqueIndex, index, uuid, varchar,
   text, integer, real, boolean, bigint
