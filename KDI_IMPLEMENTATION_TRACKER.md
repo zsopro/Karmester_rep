@@ -37,7 +37,7 @@
 ### KDI-04 – Readiness Gate algoritmikus alap
 - [x] Kritikus, feltételes és információs ellenőrzési szintek.
 - [x] READY / READY_WITH_CONDITIONS / BLOCKED állapot számítása.
-- [x] Kritikus kapu nem teljesíthető kizárólag AI által megadott bizonyítékkal.
+- [x] Kritikus kapu csak SYSTEM/HUMAN által hitelesített bizonyítékkal teljesíthető; AI vagy hiányzó verifier blokkol.
 - [x] PASS állapothoz bizonyítékhivatkozás, NOT_APPLICABLE állapothoz indoklás kell.
 - [ ] Projektprofil-alapú check katalógus és kapu API.
 - [ ] Szakasz/task scope és lokális gate integráció.
@@ -45,7 +45,7 @@
 
 ### Ellenőrzés
 - [x] Discovery és orchestration unit tesztek hozzáadva.
-- [ ] A GitHub Actions CI futás befejezése és eredményének ellenőrzése.
+- [ ] A GitHub Actions CI futás befejezése és eredményének ellenőrzése (az utolsó futás még pending).
 - [ ] Teljes workspace typecheck/test/build bizonyíték.
 - [ ] Valódi PostgreSQL RLS és párhuzamos worker integrációs teszt.
 
