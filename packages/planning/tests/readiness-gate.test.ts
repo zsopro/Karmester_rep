@@ -33,7 +33,7 @@ describe("KDI project readiness gate", () => {
   it("rejects duplicate IDs, missing evidence and unexplained N/A", () => {
     const result = evaluateReadinessGate([
       { id: "x", title: "One", severity: "CRITICAL", status: "PASS" },
-      { id: "x", title: "Duplicate", severity: "INFO" as "INFORMATIONAL", status: "NOT_APPLICABLE" }
+      { id: "x", title: "Duplicate", severity: "INFORMATIONAL", status: "NOT_APPLICABLE" }
     ]);
     expect(result.status).toBe("BLOCKED");
     expect(result.errors.length).toBeGreaterThan(0);
