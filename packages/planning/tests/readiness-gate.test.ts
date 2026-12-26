@@ -19,6 +19,11 @@ describe("KDI project readiness gate", () => {
     expect(result.status).toBe("BLOCKED");
     expect(result.blockerReasons).toContain("CRITICAL_CHECK_OPEN:scope");
     expect(result.blockerReasons).toContain("CRITICAL_EVIDENCE_REQUIRES_NON_AI_VERIFICATION:security");
+    const missingVerifier = evaluateReadinessGate([
+      { id: "scope", title: "Approved scope", severity: "CRITICAL", status: "PASS", evidenceRef: "approval-record" }
+    ]);
+    expect(missingVerifier.status).toBe("BLOCKED");
+    expect(missingVerifier.blockerReasons).toContain("CRITICAL_EVIDENCE_REQUIRES_NON_AI_VERIFICATION:scope");
   });
 
   it("permits independent work with unresolved conditional checks", () => {
