@@ -52,7 +52,7 @@ export function evaluateReadinessGate(
     }
 
     if (check.status === "PASS") {
-      if (check.severity === "CRITICAL" && check.verifiedBy === "AI") {
+      if (check.severity === "CRITICAL" && check.verifiedBy !== "HUMAN" && check.verifiedBy !== "SYSTEM") {
         openCheckIds.push(check.id);
         blockerReasons.push(`CRITICAL_EVIDENCE_REQUIRES_NON_AI_VERIFICATION:${check.id}`);
       } else {
