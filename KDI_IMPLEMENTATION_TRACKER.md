@@ -34,6 +34,15 @@
 - [ ] Kérdésfeloldás utáni DAG újraértékelés és scheduler esemény.
 - [ ] PostgreSQL concurrency/race-condition és E2E tesztek.
 
+### KDI-04 – Readiness Gate algoritmikus alap
+- [x] Kritikus, feltételes és információs ellenőrzési szintek.
+- [x] READY / READY_WITH_CONDITIONS / BLOCKED állapot számítása.
+- [x] Kritikus kapu nem teljesíthető kizárólag AI által megadott bizonyítékkal.
+- [x] PASS állapothoz bizonyítékhivatkozás, NOT_APPLICABLE állapothoz indoklás kell.
+- [ ] Projektprofil-alapú check katalógus és kapu API.
+- [ ] Szakasz/task scope és lokális gate integráció.
+- [ ] Felhasználói jóváhagyási UI és audit.
+
 ### Ellenőrzés
 - [x] Discovery és orchestration unit tesztek hozzáadva.
 - [ ] A GitHub Actions CI futás befejezése és eredményének ellenőrzése.
@@ -81,6 +90,8 @@ A KDI task-resume és dinamikus agent lifecycle nem jelölhető késznek, amíg 
 - `packages/planning/src/orchestration.ts`: lokális blocker, függőségi típusok, runnable task és downstream számítás.
 - `packages/planning/tests/discovery.test.ts`: discovery és explicit jóváhagyás tesztek.
 - `packages/planning/tests/orchestration.test.ts`: lokális blokkolás, független ág, soft assumption és downstream tesztek.
+- `packages/planning/src/readiness-gate.ts`: determinisztikus projektkapu kiértékelő.
+- `packages/planning/tests/readiness-gate.test.ts`: gate státusz és kritikus AI-bizonyíték tesztek.
 - `packages/planning/src/index.ts`: új modulok exportja.
 
 **Fontos:** ez algoritmikus/domain alap, nem tartós, többworkeres workflow-végrehajtás. A DB/API/scheduler integráció még hátravan.
