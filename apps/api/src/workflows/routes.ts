@@ -246,10 +246,13 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
         ? await db.select().from(taskDependencies).where(inArray(taskDependencies.taskId, ids))
         : [];
       const keyById = new Map(tasks.map((task) => [task.id, task.taskKey]));
-      const edges = dependencies.map((dependency) => ({
-        prerequisiteId: keyById.get(dependency.prerequisiteTaskId) ?? "",
-        dependentId: keyById.get(dependency.taskId) ?? ""
-      }));
+      const edges = dependencies
+        .filter((dependency) => dependency.kind !== "informational" &&
+          !(dependency.kind === "soft" && dependency.assumptionApproved))
+        .map((dependency) => ({
+          prerequisiteId: keyById.get(dependency.prerequisiteTaskId) ?? "",
+          dependentId: keyById.get(dependency.taskId) ?? ""
+        }));
       const dag = validateDag(tasks.map((task) => ({ id: task.taskKey })), edges);
       if (!dag.valid) return { kind: "invalid_graph" as const };
 
