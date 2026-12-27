@@ -143,6 +143,8 @@ export const discoveryRoutes: FastifyPluginAsync<DiscoveryRoutesOptions> = async
         (body.note !== undefined && typeof body.note !== "string")) {
         return reply.code(400).send({ error: "invalid_discovery_answer" });
       }
+      const optionId = body.optionId as string;
+      const note = typeof body.note === "string" ? body.note.slice(0, 4_000) : "";
       const result = await options.database.withTenantScope(auth.tenantId, async (db) => {
         const [row] = await db.select().from(discoveryQuestions).where(and(
           eq(discoveryQuestions.id, request.params.questionId),
@@ -158,24 +160,24 @@ export const discoveryRoutes: FastifyPluginAsync<DiscoveryRoutesOptions> = async
         };
         let resolved: ReturnType<typeof resolveDiscoveryQuestion>;
         try {
-          resolved = resolveDiscoveryQuestion(question, body.optionId, auth.userId, new Date().toISOString());
+          resolved = resolveDiscoveryQuestion(question, optionId, auth.userId, new Date().toISOString());
         } catch {
           return { kind: "invalid_decision" as const };
         }
         const [updated] = await db.update(discoveryQuestions).set({
-          status: "answered", answerOptionId: body.optionId, answeredBy: auth.userId,
+          status: "answered", answerOptionId: optionId, answeredBy: auth.userId,
           answeredAt: new Date(resolved.decision.decidedAt), updatedAt: new Date()
         }).where(eq(discoveryQuestions.id, row.id)).returning();
         await db.insert(discoveryDecisions).values({
           tenantId: auth.tenantId, projectId: row.projectId, questionId: row.id,
-          optionId: body.optionId, decidedBy: auth.userId, authority: "HUMAN",
-          decisionNote: typeof body.note === "string" ? body.note.slice(0, 4_000) : ""
+          optionId, decidedBy: auth.userId, authority: "HUMAN",
+          decisionNote: note
         });
         await refreshTasksAfterQuestionResolution(db, row.projectId, row.affectedTaskIds);
         await db.insert(auditEvents).values({
           tenantId: auth.tenantId, actorUserId: auth.userId,
           action: "discovery.question.answered", targetType: "discovery_question", targetId: row.id,
-          metadata: { optionId: body.optionId, authority: "HUMAN" }
+          metadata: { optionId, authority: "HUMAN" }
         });
         return { kind: "answered" as const, question: updated };
       });
@@ -234,7 +236,7 @@ export const discoveryRoutes: FastifyPluginAsync<DiscoveryRoutesOptions> = async
           .where(eq(projects.id, request.params.projectId)).limit(1);
         if (!project) return null;
         const values = {
-          title: body.title.slice(0, 240), severity: body.severity as string,
+          title: (body.title as string).slice(0, 240), severity: body.severity as string,
           status: body.status as "open" | "pass" | "not_applicable",
           verifiedBy: body.verifiedBy as string | undefined,
           evidenceRef: body.evidenceRef as string | undefined,
