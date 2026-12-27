@@ -1,10 +1,10 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
 import {
-  agentProfiles, agentRuns, projects, workflowRuns, workflowStages, workflowTasks,
+  agentProfiles, agentRuns, approvalGates, projects, readinessCheckRecords, workflowRuns, workflowStages, workflowTasks,
   type DatabaseRuntime
 } from "@karmester/database";
-import { CommandRegistry, buildDashboardSnapshot } from "@karmester/planning";
+import { CommandRegistry, buildDashboardSnapshot, evaluateSupervision } from "@karmester/planning";
 import { createAuthenticate, hasValidCsrf } from "../auth/guards.js";
 import { hasPermission, type Permission } from "../auth/policy.js";
 import "../auth/context.js";
@@ -74,6 +74,62 @@ export const operationsRoutes: FastifyPluginAsync<OperationsOptions> = async (ap
     if (!result) return reply.code(404).send({ error: "command_not_found" });
     // This endpoint is deliberately a policy preview, not a command executor.
     return reply.send({ ...result, executionAvailable: false });
+  });
+
+  app.get<{ Params: { projectId: string } }>("/projects/:projectId/supervision", {
+    preHandler: [authenticate]
+  }, async (request, reply) => {
+    const auth = request.auth;
+    if (!auth) return reply.code(401).send({ error: "unauthorized" });
+    if (!isUuid(request.params.projectId)) return reply.code(400).send({ error: "invalid_project_id" });
+    const result = await options.database.withTenantScope(auth.tenantId, async (db) => {
+      const [project] = await db.select({ id: projects.id, name: projects.name }).from(projects)
+        .where(and(eq(projects.id, request.params.projectId), eq(projects.tenantId, auth.tenantId)))
+        .limit(1);
+      if (!project) return null;
+      const [tasks, agents, checks, approvals] = await Promise.all([
+        db.select().from(workflowTasks).where(and(
+          eq(workflowTasks.tenantId, auth.tenantId), eq(workflowTasks.projectId, project.id)
+        )),
+        db.select().from(agentRuns).where(and(
+          eq(agentRuns.tenantId, auth.tenantId), eq(agentRuns.projectId, project.id),
+          inArray(agentRuns.status, ["queued", "running"])
+        )),
+        db.select().from(readinessCheckRecords).where(and(
+          eq(readinessCheckRecords.tenantId, auth.tenantId),
+          eq(readinessCheckRecords.projectId, project.id),
+          eq(readinessCheckRecords.severity, "critical")
+        )),
+        db.select().from(approvalGates).where(and(
+          eq(approvalGates.tenantId, auth.tenantId),
+          eq(approvalGates.projectId, project.id),
+          eq(approvalGates.status, "pending")
+        ))
+      ]);
+      const snapshot = {
+        projectId: project.id,
+        capturedAt: new Date().toISOString(),
+        tasks: tasks.map((task) => ({
+          id: task.id, status: task.status, updatedAt: task.updatedAt.toISOString()
+        })),
+        agents: agents.map((agent) => ({
+          id: agent.id, status: agent.status, heartbeatAt: agent.heartbeatAt?.toISOString()
+        })),
+        openCriticalGateIds: checks.filter((check) => check.status !== "pass").map((check) => check.id),
+        pendingApprovalIds: approvals.map((approval) => approval.id)
+      };
+      return {
+        project,
+        evaluatedAt: snapshot.capturedAt,
+        findings: evaluateSupervision(snapshot, {
+          staleTaskMs: 10 * 60_000,
+          staleAgentMs: 60_000,
+          overdueGraceMs: 0
+        })
+      };
+    });
+    if (!result) return reply.code(404).send({ error: "project_not_found" });
+    return result;
   });
 
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/dashboard", {
