@@ -211,6 +211,7 @@ export const agentRoutes: FastifyPluginAsync<AgentRoutesOptions> = async (app, o
       if (result.kind === "workflow_not_running") return reply.code(409).send({ error: "workflow_not_running" });
       if (result.kind === "no_agent") return reply.code(409).send({ error: "no_eligible_agent", reasons: result.reasons });
       if (result.kind === "run_exists") return reply.code(409).send({ error: "agent_run_already_active" });
+      if (result.kind === "profile_capacity") return reply.code(409).send({ error: "agent_profile_at_capacity" });
       if (result.kind === "create_failed") return reply.code(500).send({ error: "agent_run_create_failed" });
       return reply.code(202).send({ run: result.run, assignment: result.assignment });
     }
@@ -251,7 +252,7 @@ export const agentRoutes: FastifyPluginAsync<AgentRoutesOptions> = async (app, o
           eq(agentProfiles.id, parsed.data.agentProfileId),
           eq(agentProfiles.tenantId, auth.tenantId),
           eq(agentProfiles.enabled, true)
-        )).limit(1);
+        )).for("update").limit(1);
         if (!profile) return { kind: "profile_missing" as const };
 
         const [activeRun] = await db.select({ id: agentRuns.id }).from(agentRuns).where(and(
@@ -260,6 +261,14 @@ export const agentRoutes: FastifyPluginAsync<AgentRoutesOptions> = async (app, o
           inArray(agentRuns.status, ["queued", "running"])
         )).limit(1);
         if (activeRun) return { kind: "run_exists" as const };
+        const activeProfileRuns = await db.select({ id: agentRuns.id }).from(agentRuns).where(and(
+          eq(agentRuns.tenantId, auth.tenantId),
+          eq(agentRuns.agentProfileId, profile.id),
+          inArray(agentRuns.status, ["queued", "running"])
+        ));
+        if (activeProfileRuns.length >= profile.maxParallelTasks) {
+          return { kind: "profile_capacity" as const };
+        }
 
         const [created] = await db.insert(agentRuns).values({
           tenantId: auth.tenantId,
