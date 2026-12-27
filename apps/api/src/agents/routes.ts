@@ -13,6 +13,7 @@ import {
   workflowTasks,
   type DatabaseRuntime
 } from "@karmester/database";
+import { assignAgent } from "@karmester/planning";
 import { createAuthenticate, hasValidCsrf } from "../auth/guards.js";
 import { requirePermission } from "../auth/policy.js";
 import "../auth/context.js";
@@ -132,6 +133,88 @@ export const agentRoutes: FastifyPluginAsync<AgentRoutesOptions> = async (app, o
     if (!result) return reply.code(404).send({ error: "agent_profile_not_found" });
     return result;
   });
+
+  app.post<{ Params: { projectId: string; taskId: string } }>(
+    "/projects/:projectId/tasks/:taskId/assign",
+    { preHandler: [authenticate, requirePermission("project:write")] },
+    async (request, reply) => {
+      const auth = request.auth;
+      if (!auth) return reply.code(401).send({ error: "unauthorized" });
+      if (!isUuid(request.params.projectId) || !isUuid(request.params.taskId)) {
+        return reply.code(400).send({ error: "invalid_identifier" });
+      }
+      if (!hasValidCsrf(request, auth)) return csrfFailure(reply);
+      const body = request.body as Record<string, unknown> | null;
+      if (!body || !Array.isArray(body.requiredCapabilities) ||
+        !body.requiredCapabilities.every((item) => typeof item === "string" && item.trim().length > 0) ||
+        (body.preferredProfileIds !== undefined && (!Array.isArray(body.preferredProfileIds) ||
+          !body.preferredProfileIds.every((item) => typeof item === "string" && isUuid(item))))) {
+        return reply.code(400).send({ error: "invalid_agent_assignment_request" });
+      }
+
+      const result = await options.database.withTenantScope(auth.tenantId, async (db) => {
+        const [task] = await db.select().from(workflowTasks).where(and(
+          eq(workflowTasks.id, request.params.taskId),
+          eq(workflowTasks.projectId, request.params.projectId),
+          eq(workflowTasks.tenantId, auth.tenantId)
+        )).for("update").limit(1);
+        if (!task) return { kind: "task_missing" as const };
+        if (task.status !== "ready") return { kind: "task_not_ready" as const };
+        if (task.attemptCount >= task.maxAttempts) return { kind: "attempt_limit" as const };
+        const [workflow] = await db.select({ id: workflowRuns.id }).from(workflowRuns).where(and(
+          eq(workflowRuns.id, task.workflowRunId),
+          eq(workflowRuns.projectId, task.projectId),
+          inArray(workflowRuns.status, ["queued", "running"])
+        )).limit(1);
+        if (!workflow) return { kind: "workflow_not_running" as const };
+
+        const profiles = await db.select().from(agentProfiles).where(and(
+          eq(agentProfiles.tenantId, auth.tenantId), eq(agentProfiles.enabled, true)
+        )).orderBy(agentProfiles.profileKey).for("update");
+        const activeRuns = await db.select({ profileId: agentRuns.agentProfileId })
+          .from(agentRuns).where(and(
+            eq(agentRuns.tenantId, auth.tenantId),
+            inArray(agentRuns.status, ["queued", "running"])
+          ));
+        const activeCounts = new Map<string, number>();
+        for (const run of activeRuns) activeCounts.set(run.profileId, (activeCounts.get(run.profileId) ?? 0) + 1);
+        const assignment = assignAgent({
+          capabilities: body.requiredCapabilities as string[],
+          preferredAgentIds: body.preferredProfileIds as string[] | undefined
+        }, profiles.map((profile) => ({
+          id: profile.id, capabilities: profile.capabilities, enabled: profile.enabled,
+          activeTasks: activeCounts.get(profile.id) ?? 0, maxParallelTasks: profile.maxParallelTasks
+        })));
+        if (!assignment.selectedAgentId) return { kind: "no_agent" as const, reasons: assignment.reasons };
+        const [activeRun] = await db.select({ id: agentRuns.id }).from(agentRuns).where(and(
+          eq(agentRuns.tenantId, auth.tenantId), eq(agentRuns.taskId, task.id),
+          inArray(agentRuns.status, ["queued", "running"])
+        )).limit(1);
+        if (activeRun) return { kind: "run_exists" as const };
+        const [created] = await db.insert(agentRuns).values({
+          tenantId: auth.tenantId, projectId: task.projectId, workflowRunId: task.workflowRunId,
+          taskId: task.id, agentProfileId: assignment.selectedAgentId,
+          attemptNumber: task.attemptCount + 1, status: "queued"
+        }).returning();
+        if (!created) return { kind: "create_failed" as const };
+        await db.insert(auditEvents).values({
+          tenantId: auth.tenantId, actorUserId: auth.userId,
+          action: "agent.run.auto_assigned", targetType: "agent_run", targetId: created.id,
+          metadata: { taskId: task.id, profileId: assignment.selectedAgentId,
+            requiredCapabilities: body.requiredCapabilities, rankedProfileIds: assignment.rankedAgentIds }
+        });
+        return { kind: "assigned" as const, run: created, assignment };
+      });
+      if (result.kind === "task_missing") return reply.code(404).send({ error: "workflow_task_not_found" });
+      if (result.kind === "task_not_ready") return reply.code(409).send({ error: "workflow_task_not_ready" });
+      if (result.kind === "attempt_limit") return reply.code(409).send({ error: "agent_attempt_limit_reached" });
+      if (result.kind === "workflow_not_running") return reply.code(409).send({ error: "workflow_not_running" });
+      if (result.kind === "no_agent") return reply.code(409).send({ error: "no_eligible_agent", reasons: result.reasons });
+      if (result.kind === "run_exists") return reply.code(409).send({ error: "agent_run_already_active" });
+      if (result.kind === "create_failed") return reply.code(500).send({ error: "agent_run_create_failed" });
+      return reply.code(202).send({ run: result.run, assignment: result.assignment });
+    }
+  );
 
   app.post<{ Params: { projectId: string; taskId: string } }>(
     "/projects/:projectId/tasks/:taskId/runs",
