@@ -9,7 +9,7 @@ import { createWorkflowRequestSchema, resolveApprovalGateRequestSchema } from "@
 import { findReadyNodes, validateDag } from "@karmester/planning";
 import { createAuthenticate, hasValidCsrf } from "../auth/guards.js";
 import { requirePermission } from "../auth/policy.js";
-import { resolveApprovalGate } from "./engine.js";
+import { refreshWorkflowStageTasks, resolveApprovalGate } from "./engine.js";
 import "../auth/context.js";
 
 interface WorkflowPluginOptions {
@@ -65,9 +65,10 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
     if (!parsed.success) return reply.code(400).send({ error: "invalid_workflow_plan" });
     const plan = parsed.data;
 
+    const orderingDependencies = plan.dependencies.filter((dependency) => dependency.kind !== "informational");
     const dag = validateDag(
       plan.tasks.map((task) => ({ id: task.key })),
-      plan.dependencies.map((dependency) => ({
+      orderingDependencies.map((dependency) => ({
         prerequisiteId: dependency.prerequisiteTaskKey,
         dependentId: dependency.taskKey
       }))
@@ -77,7 +78,7 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
     }
     const stageSequenceByKey = new Map(plan.stages.map((stage) => [stage.key, stage.sequence]));
     const taskStageByKey = new Map(plan.tasks.map((task) => [task.key, task.stageKey]));
-    for (const dependency of plan.dependencies) {
+    for (const dependency of orderingDependencies) {
       const prerequisiteStage = stageSequenceByKey.get(taskStageByKey.get(dependency.prerequisiteTaskKey)!);
       const dependentStage = stageSequenceByKey.get(taskStageByKey.get(dependency.taskKey)!);
       if (prerequisiteStage !== undefined && dependentStage !== undefined && prerequisiteStage > dependentStage) {
@@ -148,7 +149,10 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
             projectId: project.id,
             taskId: taskIds.get(dependency.taskKey)!,
             prerequisiteTaskId: taskIds.get(dependency.prerequisiteTaskKey)!,
-            condition: dependency.condition
+            condition: dependency.condition,
+            kind: dependency.kind,
+            assumptionNote: dependency.assumptionNote,
+            assumptionApproved: false
           })));
         }
 
@@ -369,6 +373,53 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
   });
 
 
+
+  app.post<{ Params: { projectId: string; runId: string; dependencyId: string } }>(
+    "/:projectId/workflows/:runId/dependencies/:dependencyId/approve-assumption",
+    { preHandler: [authenticate, requirePermission("workflow:approve")] },
+    async (request, reply) => {
+      const auth = request.auth;
+      if (!auth) return reply.code(401).send({ error: "unauthorized" });
+      if (!isUuid(request.params.projectId) || !isUuid(request.params.runId) ||
+        !isUuid(request.params.dependencyId)) return reply.code(400).send({ error: "invalid_identifier" });
+      if (!hasValidCsrf(request, auth)) return csrfFailure(reply);
+      const body = request.body as Record<string, unknown> | null;
+      if (!body || typeof body.note !== "string" || !body.note.trim() || body.note.length > 4_000) {
+        return reply.code(400).send({ error: "assumption_approval_note_required" });
+      }
+      const result = await options.database.withTenantScope(auth.tenantId, async (db) => {
+        const [dependency] = await db.select().from(taskDependencies).where(and(
+          eq(taskDependencies.id, request.params.dependencyId),
+          eq(taskDependencies.projectId, request.params.projectId),
+          eq(taskDependencies.tenantId, auth.tenantId)
+        )).for("update").limit(1);
+        if (!dependency) return { kind: "missing" as const };
+        const [task] = await db.select().from(workflowTasks).where(and(
+          eq(workflowTasks.id, dependency.taskId),
+          eq(workflowTasks.workflowRunId, request.params.runId),
+          eq(workflowTasks.projectId, request.params.projectId)
+        )).limit(1);
+        if (!task) return { kind: "missing" as const };
+        if (dependency.kind !== "soft") return { kind: "not_soft" as const };
+        if (dependency.assumptionApproved) return { kind: "already_approved" as const };
+        await db.update(taskDependencies).set({ assumptionApproved: true })
+          .where(eq(taskDependencies.id, dependency.id));
+        const readyTaskIds = await refreshWorkflowStageTasks(db, task.stageId);
+        await db.insert(auditEvents).values({
+          tenantId: auth.tenantId, actorUserId: auth.userId,
+          action: "workflow.dependency.assumption_approved",
+          targetType: "task_dependency", targetId: dependency.id,
+          metadata: { taskId: task.id, prerequisiteTaskId: dependency.prerequisiteTaskId,
+            approvalNote: body.note.trim(), authority: "HUMAN" }
+        });
+        return { kind: "approved" as const, dependencyId: dependency.id, readyTaskIds };
+      });
+      if (result.kind === "missing") return reply.code(404).send({ error: "workflow_dependency_not_found" });
+      if (result.kind === "not_soft") return reply.code(409).send({ error: "dependency_is_not_soft" });
+      if (result.kind === "already_approved") return reply.code(409).send({ error: "assumption_already_approved" });
+      return reply.code(200).send(result);
+    }
+  );
 
   app.post<{ Params: { projectId: string; runId: string; gateId: string } }>(
     "/:projectId/workflows/:runId/gates/:gateId/resolve",
