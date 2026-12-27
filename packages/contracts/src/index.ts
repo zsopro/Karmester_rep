@@ -143,7 +143,16 @@ const workflowTaskInputSchema = z.object({
 const workflowDependencyInputSchema = z.object({
   taskKey: z.string().trim().min(1).max(120),
   prerequisiteTaskKey: z.string().trim().min(1).max(120),
-  condition: z.enum(["success", "completion"]).default("success")
+  condition: z.enum(["success", "completion"]).default("success"),
+  kind: z.enum(["hard", "soft", "informational"]).default("hard"),
+  assumptionNote: z.string().trim().max(4_000).optional()
+}).superRefine((value, context) => {
+  if (value.kind === "soft" && !value.assumptionNote) {
+    context.addIssue({ code: "custom", path: ["assumptionNote"], message: "Soft dependencies require an explicit assumption note." });
+  }
+  if (value.kind !== "soft" && value.assumptionNote) {
+    context.addIssue({ code: "custom", path: ["assumptionNote"], message: "Assumption notes are only valid for soft dependencies." });
+  }
 });
 
 export const createWorkflowRequestSchema = z.object({
