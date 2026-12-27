@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lt, lte } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, lte, notExists, sql } from "drizzle-orm";
 import {
   approvalGates,
   auditEvents,
@@ -62,7 +62,12 @@ export async function claimNextTask(
         eq(workflowTasks.status, "ready"),
         lte(workflowTasks.availableAt, new Date()),
         inArray(workflowRuns.status, ["queued", "running"]),
-        inArray(workflowStages.status, ["ready", "running"])
+        inArray(workflowStages.status, ["ready", "running"]),
+        notExists(db.select({ id: discoveryQuestions.id }).from(discoveryQuestions).where(and(
+          eq(discoveryQuestions.projectId, workflowTasks.projectId),
+          eq(discoveryQuestions.status, "open"),
+          sql`${discoveryQuestions.affectedTaskIds} @> jsonb_build_array(${workflowTasks.id})`
+        )))
       ))
       .orderBy(asc(workflowTasks.priority), asc(workflowTasks.createdAt))
       .for("update", { skipLocked: true })
