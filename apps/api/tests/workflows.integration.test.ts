@@ -177,6 +177,12 @@ describe.skipIf(!database || !app)("workflow planning and orchestration API", ()
     });
     expect(readyReadiness.json().evaluation.status).toBe("READY");
 
+    const supervision = await app!.inject({
+      method: "GET", url: `/projects/${projectId}/supervision`, headers: { cookie: cookies }
+    });
+    expect(supervision.statusCode).toBe(200);
+    expect(Array.isArray(supervision.json().findings)).toBe(true);
+
     const duplicate = await app!.inject({
       method: "POST",
       url: `/projects/${projectId}/workflows`,
