@@ -1,5 +1,6 @@
 import {
-  AgentFleet,\n  AgentLeaseWorker,
+  AgentFleet,
+  AgentLeaseWorker,
   PostgresAgentJobStore,
   type AgentJobHandler,
   type PgPoolLike
@@ -50,6 +51,7 @@ export interface AgentWorkerFleetHostOptions extends Omit<AgentWorkerHostOptions
   initialWorkers?: number;
 }
 export interface AgentWorkerFleetHost {
+  ready: Promise<void>;
   done: Promise<void>;
   resize(workerCount: number): Promise<ReturnType<AgentFleet["snapshot"]>>;
   snapshot(): ReturnType<AgentFleet["snapshot"]>;
