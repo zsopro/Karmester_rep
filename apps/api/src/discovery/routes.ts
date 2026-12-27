@@ -10,6 +10,7 @@ import {
 } from "@karmester/planning";
 import { createAuthenticate, hasValidCsrf } from "../auth/guards.js";
 import { requirePermission } from "../auth/policy.js";
+import { refreshTasksAfterQuestionResolution } from "../workflows/engine.js";
 import "../auth/context.js";
 
 interface DiscoveryRoutesOptions { database: DatabaseRuntime; secureCookies: boolean; }
