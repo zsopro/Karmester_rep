@@ -208,6 +208,11 @@ async function releaseReadyTasks(
   return readyIds;
 }
 
+/** Re-evaluates one workflow stage after a human-approved dependency assumption. */
+export async function refreshWorkflowStageTasks(db: Database, stageId: string): Promise<string[]> {
+  return releaseReadyTasks(db, stageId);
+}
+
 /** Re-evaluates only tasks affected by a resolved discovery question. */
 export async function refreshTasksAfterQuestionResolution(
   db: Database,
