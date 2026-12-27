@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, lt, lte, notExists, sql } from "drizzle-orm"
 import {
   approvalGates,
   auditEvents,
+  discoveryQuestions,
   taskAttempts,
   taskDependencies,
   taskOutbox,
