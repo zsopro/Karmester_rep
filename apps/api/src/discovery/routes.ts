@@ -190,12 +190,16 @@ export const discoveryRoutes: FastifyPluginAsync<DiscoveryRoutesOptions> = async
     const auth = request.auth;
     if (!auth) return reply.code(401).send({ error: "unauthorized" });
     if (!isUuid(request.params.projectId)) return reply.code(400).send({ error: "invalid_project_id" });
-    const rows = await options.database.withTenantScope(auth.tenantId, (db) =>
-      db.select().from(readinessCheckRecords).where(and(
+    const rows = await options.database.withTenantScope(auth.tenantId, async (db) => {
+      const [project] = await db.select({ id: projects.id }).from(projects)
+        .where(eq(projects.id, request.params.projectId)).limit(1);
+      if (!project) return null;
+      return db.select().from(readinessCheckRecords).where(and(
         eq(readinessCheckRecords.tenantId, auth.tenantId),
         eq(readinessCheckRecords.projectId, request.params.projectId)
-      )).orderBy(readinessCheckRecords.checkKey)
-    );
+      )).orderBy(readinessCheckRecords.checkKey);
+    });
+    if (!rows) return reply.code(404).send({ error: "project_not_found" });
     return { checks: rows, evaluation: evaluateReadinessGate(rows.map(toReadinessCheck)) };
   });
 
