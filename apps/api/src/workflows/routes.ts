@@ -390,6 +390,7 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
       if (!body || typeof body.note !== "string" || !body.note.trim() || body.note.length > 4_000) {
         return reply.code(400).send({ error: "assumption_approval_note_required" });
       }
+      const approvalNote = body.note as string;
       const result = await options.database.withTenantScope(auth.tenantId, async (db) => {
         const [dependency] = await db.select().from(taskDependencies).where(and(
           eq(taskDependencies.id, request.params.dependencyId),
@@ -413,7 +414,7 @@ export const workflowRoutes: FastifyPluginAsync<WorkflowPluginOptions> = async (
           action: "workflow.dependency.assumption_approved",
           targetType: "task_dependency", targetId: dependency.id,
           metadata: { taskId: task.id, prerequisiteTaskId: dependency.prerequisiteTaskId,
-            approvalNote: body.note.trim(), authority: "HUMAN" }
+            approvalNote: approvalNote.trim(), authority: "HUMAN" }
         });
         return { kind: "approved" as const, dependencyId: dependency.id, readyTaskIds };
       });
