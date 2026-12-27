@@ -366,6 +366,49 @@ describe.skipIf(!database || !app)("workflow planning and orchestration API", ()
     expect(resumedTask?.task.checkpoint).toEqual({ step: "awaiting-choice", progress: 0.6 });
     expect(await completeTask(database!, { tenantId: tenantId!, workerId: "worker-checkpoint" }, checkpointTaskId)).toBe(true);
 
+    const profileCreated = await app!.inject({
+      method: "POST", url: "/agents/profiles",
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: {
+        profileKey: `auto-test-${randomUUID().slice(0, 8)}`,
+        name: "Capability Test Agent",
+        capabilities: ["testing", "typescript"],
+        allowedTools: [], permissionScopes: [], allowedProviders: [],
+        maxParallelTasks: 2, enabled: true
+      }
+    });
+    expect(profileCreated.statusCode).toBe(201);
+    const assignmentPlan = {
+      idempotencyKey: `auto-assignment-${randomUUID()}`,
+      stages: [{ key: "assignment-stage", name: "Assignment Stage", sequence: 1 }],
+      tasks: [{ key: "auto-task", stageKey: "assignment-stage", title: "Auto assigned task" }],
+      dependencies: []
+    };
+    const assignmentCreated = await app!.inject({
+      method: "POST", url: `/projects/${projectId}/workflows`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken }, payload: assignmentPlan
+    });
+    const assignmentRunId = assignmentCreated.json().id as string;
+    const assignmentStarted = await app!.inject({
+      method: "POST", url: `/projects/${projectId}/workflows/${assignmentRunId}/start`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken }
+    });
+    expect(assignmentStarted.statusCode).toBe(202);
+    const assignmentRun = await app!.inject({
+      method: "GET", url: `/projects/${projectId}/workflows/${assignmentRunId}`,
+      headers: { cookie: cookies }
+    });
+    const autoTaskId = assignmentRun.json().tasks[0].id as string;
+    const autoAssigned = await app!.inject({
+      method: "POST",
+      url: `/agents/projects/${projectId}/tasks/${autoTaskId}/assign`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: { requiredCapabilities: ["testing"] }
+    });
+    expect(autoAssigned.statusCode).toBe(202);
+    expect(autoAssigned.json().run.agentProfileId).toBe(profileCreated.json().id);
+    expect(autoAssigned.json().assignment.selectedAgentId).toBe(profileCreated.json().id);
+
     const invalidCycle = await app!.inject({
       method: "POST",
       url: `/projects/${projectId}/workflows`,
