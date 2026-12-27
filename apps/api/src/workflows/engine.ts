@@ -29,7 +29,7 @@ async function enqueueReadyTask(
   db: Database,
   task: typeof workflowTasks.$inferSelect
 ): Promise<void> {
-  const nextVersion = task.version + 1;
+  const nextVersion = task.version;
   await db.insert(taskOutbox).values({
     tenantId: task.tenantId,
     projectId: task.projectId,
@@ -217,10 +217,6 @@ export async function refreshTasksAfterQuestionResolution(
   const stageIds = [...new Set(affected.map((task) => task.stageId))];
   const readyIds: string[] = [];
   for (const stageId of stageIds) readyIds.push(...await releaseReadyTasks(db, stageId));
-  if (readyIds.length > 0) {
-    const runIds = [...new Set(affected.map(async (task) => task.id))];
-    void runIds;
-  }
   return readyIds;
 }
 
