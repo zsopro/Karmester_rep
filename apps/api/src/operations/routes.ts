@@ -115,7 +115,7 @@ export const operationsRoutes: FastifyPluginAsync<OperationsOptions> = async (ap
         agents: agents.map((agent) => ({
           id: agent.id, status: agent.status, heartbeatAt: agent.heartbeatAt?.toISOString()
         })),
-        openCriticalGateIds: checks.filter((check) => check.status !== "pass").map((check) => check.id),
+        openCriticalGateIds: checks.filter((check) => check.status === "open").map((check) => check.id),
         pendingApprovalIds: approvals.map((approval) => approval.id)
       };
       return {
