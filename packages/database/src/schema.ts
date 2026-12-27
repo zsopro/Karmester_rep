@@ -263,6 +263,9 @@ export const workflowTasks = pgTable("workflow_tasks", {
   budget: jsonb("budget").$type<Record<string, unknown>>().notNull().default({}),
   input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
   result: jsonb("result").$type<Record<string, unknown>>(),
+  checkpoint: jsonb("checkpoint").$type<Record<string, unknown>>(),
+  checkpointUpdatedAt: timestamp("checkpoint_updated_at", { withTimezone: true }),
+  blockedReason: text("blocked_reason"),
   leaseOwner: varchar("lease_owner", { length: 160 }),
   leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
   heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
@@ -283,6 +286,9 @@ export const taskDependencies = pgTable("task_dependencies", {
   taskId: uuid("task_id").notNull().references(() => workflowTasks.id, { onDelete: "cascade" }),
   prerequisiteTaskId: uuid("prerequisite_task_id").notNull().references(() => workflowTasks.id, { onDelete: "cascade" }),
   condition: dependencyCondition("condition").notNull().default("success"),
+  kind: dependencyKind("kind").notNull().default("hard"),
+  assumptionApproved: boolean("assumption_approved").notNull().default(false),
+  assumptionNote: text("assumption_note"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 }, (t) => [uniqueIndex("task_dependencies_unique").on(t.taskId, t.prerequisiteTaskId)]);
 
