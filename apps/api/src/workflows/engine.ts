@@ -133,14 +133,34 @@ async function releaseReadyTasks(
     inArray(workflowTasks.status, ["pending", "blocked"])
   ));
   const readyIds: string[] = [];
+  const openQuestions = await db.select({
+    id: discoveryQuestions.id,
+    affectedTaskIds: discoveryQuestions.affectedTaskIds
+  }).from(discoveryQuestions).where(and(
+    eq(discoveryQuestions.projectId, candidates[0]?.projectId ?? ""),
+    eq(discoveryQuestions.status, "open")
+  ));
 
   for (const candidate of candidates) {
+    const blocker = openQuestions.find((question) => question.affectedTaskIds.includes(candidate.id));
+    if (blocker) {
+      await db.update(workflowTasks).set({
+        status: "blocked",
+        blockedReason: `QUESTION:${blocker.id}`,
+        updatedAt: new Date(),
+        version: candidate.version + 1
+      }).where(eq(workflowTasks.id, candidate.id));
+      continue;
+    }
+
     const dependencies = await db.select().from(taskDependencies)
       .where(eq(taskDependencies.taskId, candidate.id));
     let satisfied = true;
     let impossible = false;
 
     for (const dependency of dependencies) {
+      if (dependency.kind === "informational") continue;
+      if (dependency.kind === "soft" && dependency.assumptionApproved) continue;
       const [prerequisite] = await db.select({ status: workflowTasks.status })
         .from(workflowTasks).where(eq(workflowTasks.id, dependency.prerequisiteTaskId)).limit(1);
       if (!prerequisite) {
@@ -158,23 +178,49 @@ async function releaseReadyTasks(
     }
 
     if (impossible) {
-      await db.update(workflowTasks).set({ status: "blocked", updatedAt: new Date() })
-        .where(eq(workflowTasks.id, candidate.id));
+      await db.update(workflowTasks).set({
+        status: "blocked", blockedReason: "DEPENDENCY_FAILED", updatedAt: new Date(),
+        version: candidate.version + 1
+      }).where(eq(workflowTasks.id, candidate.id));
       continue;
     }
     if (!satisfied) continue;
 
     const [ready] = await db.update(workflowTasks).set({
       status: "ready",
+      blockedReason: null,
       updatedAt: new Date(),
       version: candidate.version + 1
     }).where(eq(workflowTasks.id, candidate.id)).returning();
     if (ready) {
-      await enqueueReadyTask(db, candidate);
+      await enqueueReadyTask(db, ready);
       readyIds.push(candidate.id);
     }
   }
 
+  return readyIds;
+}
+
+/** Re-evaluates only tasks affected by a resolved discovery question. */
+export async function refreshTasksAfterQuestionResolution(
+  db: Database,
+  projectId: string,
+  affectedTaskIds: readonly string[]
+): Promise<string[]> {
+  if (affectedTaskIds.length === 0) return [];
+  const affected = await db.select({
+    id: workflowTasks.id, stageId: workflowTasks.stageId
+  }).from(workflowTasks).where(and(
+    eq(workflowTasks.projectId, projectId),
+    inArray(workflowTasks.id, [...affectedTaskIds])
+  ));
+  const stageIds = [...new Set(affected.map((task) => task.stageId))];
+  const readyIds: string[] = [];
+  for (const stageId of stageIds) readyIds.push(...await releaseReadyTasks(db, stageId));
+  if (readyIds.length > 0) {
+    const runIds = [...new Set(affected.map(async (task) => task.id))];
+    void runIds;
+  }
   return readyIds;
 }
 
