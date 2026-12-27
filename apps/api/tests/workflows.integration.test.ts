@@ -126,6 +126,57 @@ describe.skipIf(!database || !app)("workflow planning and orchestration API", ()
     expect(populatedDashboard.json().snapshot.totals.tasks).toBe(3);
     expect(populatedDashboard.json().snapshot.functions).toHaveLength(2);
 
+    const questionCreated = await app!.inject({
+      method: "POST",
+      url: `/projects/${projectId}/discovery/questions`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: {
+        questionKey: "deployment-target",
+        prompt: "Which deployment target should be used?",
+        rationale: "The target changes packaging and release steps.",
+        options: [{ id: "cloud", label: "Cloud" }, { id: "self-hosted", label: "Self-hosted" }],
+        affectedTaskIds: [],
+        source: { kind: "manual", sourceId: "integration-test", capturedAt: new Date().toISOString() }
+      }
+    });
+    expect(questionCreated.statusCode).toBe(201);
+    const questionId = questionCreated.json().id as string;
+    const questionAnswered = await app!.inject({
+      method: "POST",
+      url: `/projects/${projectId}/discovery/questions/${questionId}/answer`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: { optionId: "cloud", note: "Selected for the integration test." }
+    });
+    expect(questionAnswered.statusCode).toBe(200);
+    expect(questionAnswered.json().status).toBe("answered");
+    expect(questionAnswered.json().answeredBy).toBe(session.user.id);
+
+    const aiVerifiedCheck = await app!.inject({
+      method: "PUT",
+      url: `/projects/${projectId}/readiness/spec-reviewed`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: { title: "Specification review", severity: "critical", status: "pass",
+        verifiedBy: "ai", evidenceRef: "test://spec-review" }
+    });
+    expect(aiVerifiedCheck.statusCode).toBe(200);
+    const blockedReadiness = await app!.inject({
+      method: "GET", url: `/projects/${projectId}/readiness`, headers: { cookie: cookies }
+    });
+    expect(blockedReadiness.statusCode).toBe(200);
+    expect(blockedReadiness.json().evaluation.status).toBe("BLOCKED");
+    const humanVerifiedCheck = await app!.inject({
+      method: "PUT",
+      url: `/projects/${projectId}/readiness/spec-reviewed`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: { title: "Specification review", severity: "critical", status: "pass",
+        verifiedBy: "human", evidenceRef: "test://spec-review" }
+    });
+    expect(humanVerifiedCheck.statusCode).toBe(200);
+    const readyReadiness = await app!.inject({
+      method: "GET", url: `/projects/${projectId}/readiness`, headers: { cookie: cookies }
+    });
+    expect(readyReadiness.json().evaluation.status).toBe("READY");
+
     const duplicate = await app!.inject({
       method: "POST",
       url: `/projects/${projectId}/workflows`,
