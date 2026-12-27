@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
 import {
   agentProfiles, agentRuns, approvalGates, projects, readinessCheckRecords, workflowRuns, workflowStages, workflowTasks,
@@ -26,7 +26,7 @@ const commandRegistry = new CommandRegistry();
     aliases: ["stop workflow"], category: "workflow", risk: "DESTRUCTIVE" as const,
     requiredPermissions: ["project:write"], requiresProject: true },
   { id: "agent.assign", title: "Assign agent", description: "Assign an eligible agent profile to a task.",
-    category: "agents", risk: "WRITE" as const, requiredPermissions: ["agents:manage"], requiresProject: true },
+    category: "agents", risk: "WRITE" as const, requiredPermissions: ["project:write"], requiresProject: true },
   { id: "project.audit", title: "View audit trail", description: "Inspect project activity and decisions.",
     category: "project", risk: "READ" as const, requiredPermissions: ["audit:read"], requiresProject: true }
 ].forEach((command) => commandRegistry.register(command));
