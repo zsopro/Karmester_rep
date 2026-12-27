@@ -102,6 +102,18 @@ export const discoveryRoutes: FastifyPluginAsync<DiscoveryRoutesOptions> = async
         createdBy: auth.userId
       }).returning();
       if (!created) return { kind: "create_failed" as const };
+      if (draft.affectedTaskIds.length > 0) {
+        await db.update(workflowTasks).set({
+          status: "blocked",
+          blockedReason: `QUESTION:${created.id}`,
+          updatedAt: new Date()
+        }).where(and(
+          eq(workflowTasks.projectId, project.id),
+          eq(workflowTasks.tenantId, auth.tenantId),
+          inArray(workflowTasks.id, draft.affectedTaskIds),
+          inArray(workflowTasks.status, ["pending", "ready"])
+        ));
+      }
       await db.insert(auditEvents).values({
         tenantId: auth.tenantId, actorUserId: auth.userId,
         action: "discovery.question.created", targetType: "discovery_question", targetId: created.id,
@@ -158,6 +170,7 @@ export const discoveryRoutes: FastifyPluginAsync<DiscoveryRoutesOptions> = async
           optionId: body.optionId, decidedBy: auth.userId, authority: "HUMAN",
           decisionNote: typeof body.note === "string" ? body.note.slice(0, 4_000) : ""
         });
+        await refreshTasksAfterQuestionResolution(db, row.projectId, row.affectedTaskIds);
         await db.insert(auditEvents).values({
           tenantId: auth.tenantId, actorUserId: auth.userId,
           action: "discovery.question.answered", targetType: "discovery_question", targetId: row.id,
