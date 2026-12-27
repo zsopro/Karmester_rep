@@ -1,5 +1,5 @@
 import {
-  AgentLeaseWorker,
+  AgentFleet,\n  AgentLeaseWorker,
   PostgresAgentJobStore,
   type AgentJobHandler,
   type PgPoolLike
@@ -41,5 +41,48 @@ export function startAgentWorkerHost(options: AgentWorkerHostOptions): AgentWork
   return {
     done,
     stop: () => worker.stop()
+  };
+}
+
+export interface AgentWorkerFleetHostOptions extends Omit<AgentWorkerHostOptions, "workerId"> {
+  workerIdPrefix: string;
+  maxWorkers: number;
+  initialWorkers?: number;
+}
+export interface AgentWorkerFleetHost {
+  done: Promise<void>;
+  resize(workerCount: number): Promise<ReturnType<AgentFleet["snapshot"]>>;
+  snapshot(): ReturnType<AgentFleet["snapshot"]>;
+  stop(): Promise<void>;
+}
+
+/** Multi-worker deployment composition with bounded, runtime-adjustable capacity. */
+export function startAgentWorkerFleetHost(options: AgentWorkerFleetHostOptions): AgentWorkerFleetHost {
+  const fleet = new AgentFleet(
+    (workerId) => new PostgresAgentJobStore(options.pool, options.tenantId),
+    options.handler,
+    {
+      workerIdPrefix: options.workerIdPrefix,
+      maxWorkers: options.maxWorkers,
+      initialWorkers: options.initialWorkers,
+      leaseMs: options.leaseMs ?? 30_000,
+      heartbeatMs: options.heartbeatMs ?? 8_000,
+      idlePollMs: options.idlePollMs ?? 1_000
+    }
+  );
+  let resolveDone: (() => void) | undefined;
+  const done = new Promise<void>((resolve) => { resolveDone = resolve; });
+  void fleet.start().catch((error: unknown) => {
+    options.handler;
+    throw error;
+  });
+  return {
+    done,
+    resize: (workerCount) => fleet.resize(workerCount),
+    snapshot: () => fleet.snapshot(),
+    async stop() {
+      await fleet.stop();
+      resolveDone?.();
+    }
   };
 }
