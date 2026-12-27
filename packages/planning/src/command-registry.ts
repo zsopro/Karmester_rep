@@ -44,7 +44,7 @@ export class CommandRegistry {
   list(query = ""): CommandDefinition[] {
     const q = normalize(query);
     return [...this.commands.values()]
-      .filter((item) => !item.enabled === false)
+      .filter((item) => item.enabled !== false)
       .filter((item) => !q || [item.id, item.title, item.description, item.category, ...(item.aliases ?? [])]
         .some((value) => normalize(value).includes(q)))
       .sort((a, b) => a.category.localeCompare(b.category) || a.title.localeCompare(b.title));
