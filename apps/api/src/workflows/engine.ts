@@ -139,11 +139,12 @@ async function releaseReadyTasks(
     inArray(workflowTasks.status, ["pending", "blocked"])
   ));
   const readyIds: string[] = [];
+  if (candidates.length === 0) return readyIds;
   const openQuestions = await db.select({
     id: discoveryQuestions.id,
     affectedTaskIds: discoveryQuestions.affectedTaskIds
   }).from(discoveryQuestions).where(and(
-    eq(discoveryQuestions.projectId, candidates[0]?.projectId ?? ""),
+    eq(discoveryQuestions.projectId, candidates[0]!.projectId),
     eq(discoveryQuestions.status, "open")
   ));
 
