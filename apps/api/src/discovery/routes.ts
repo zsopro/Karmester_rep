@@ -213,7 +213,7 @@ export const discoveryRoutes: FastifyPluginAsync<DiscoveryRoutesOptions> = async
       if (!body || typeof body.title !== "string" ||
         !["critical", "conditional", "informational"].includes(String(body.severity)) ||
         !["open", "pass", "not_applicable"].includes(String(body.status)) ||
-        (body.verifiedBy !== undefined && !["human", "system", "ai"].includes(String(body.verifiedBy))) ||
+        (body.verifiedBy !== undefined && !["human", "ai"].includes(String(body.verifiedBy))) ||
         (body.evidenceRef !== undefined && typeof body.evidenceRef !== "string") ||
         (body.rationale !== undefined && typeof body.rationale !== "string")) {
         return reply.code(400).send({ error: "invalid_readiness_check" });
