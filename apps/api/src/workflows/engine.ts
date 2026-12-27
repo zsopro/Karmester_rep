@@ -282,6 +282,62 @@ async function advanceAfterStageCompletion(
   }
 }
 
+/**
+ * Saves a bounded checkpoint and relinquishes the current task lease.
+ * The worker must stop executing after a successful return; the next claim is
+ * a fresh attempt and is protected by the normal lease fencing checks.
+ */
+export async function checkpointAndBlockTask(
+  database: DatabaseRuntime,
+  identity: WorkerIdentity,
+  taskId: string,
+  checkpoint: Record<string, unknown>,
+  reason: string
+): Promise<boolean> {
+  const serialized = JSON.stringify(checkpoint);
+  if (!serialized || serialized.length > 256_000 || !reason.trim() || reason.length > 200) {
+    throw new Error("INVALID_TASK_CHECKPOINT");
+  }
+  return database.withTenantScope(identity.tenantId, async (db) => {
+    const now = new Date();
+    const [task] = await db.select().from(workflowTasks).where(and(
+      eq(workflowTasks.id, taskId),
+      eq(workflowTasks.tenantId, identity.tenantId),
+      eq(workflowTasks.status, "running"),
+      eq(workflowTasks.leaseOwner, identity.workerId),
+      gt(workflowTasks.leaseExpiresAt, now)
+    )).for("update").limit(1);
+    if (!task) return false;
+    await db.update(workflowTasks).set({
+      status: "blocked",
+      checkpoint,
+      checkpointUpdatedAt: now,
+      blockedReason: reason,
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      heartbeatAt: null,
+      updatedAt: now,
+      version: task.version + 1
+    }).where(eq(workflowTasks.id, task.id));
+    await db.update(taskAttempts).set({
+      status: "blocked",
+      endedAt: now,
+      result: { checkpointed: true, reason }
+    }).where(and(
+      eq(taskAttempts.taskId, task.id),
+      eq(taskAttempts.attemptNumber, task.attemptCount)
+    ));
+    await db.insert(auditEvents).values({
+      tenantId: task.tenantId,
+      action: "workflow.task.checkpointed",
+      targetType: "workflow_task",
+      targetId: task.id,
+      metadata: { reason, checkpointBytes: serialized.length, attemptNumber: task.attemptCount }
+    });
+    return true;
+  });
+}
+
 /** Commits a successful attempt and releases dependent work in the same transaction. */
 export async function completeTask(
   database: DatabaseRuntime,
