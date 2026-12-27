@@ -198,6 +198,9 @@ export const workflowTaskStatus = pgEnum("workflow_task_status", [
   "pending", "ready", "running", "blocked", "awaiting_approval", "completed", "failed", "cancelled", "skipped"
 ]);
 export const dependencyCondition = pgEnum("dependency_condition", ["success", "completion"]);
+export const dependencyKind = pgEnum("dependency_kind", ["hard", "soft", "informational"]);
+export const discoveryQuestionStatus = pgEnum("discovery_question_status", ["open", "answered", "cancelled"]);
+export const readinessCheckStatus = pgEnum("readiness_check_status", ["open", "pass", "not_applicable"]);
 export const approvalGateStatus = pgEnum("approval_gate_status", ["pending", "approved", "rejected", "expired", "cancelled"]);
 export const outboxStatus = pgEnum("outbox_status", ["pending", "published", "failed"]);
 
@@ -458,3 +461,59 @@ export const sandboxRuns = pgTable("sandbox_runs", {
   durationMs: integer("duration_ms"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 }, (t) => [index("sandbox_runs_task_idx").on(t.tenantId, t.taskId, t.createdAt)]);
+
+export const discoveryQuestions = pgTable("discovery_questions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  questionKey: varchar("question_key", { length: 120 }).notNull(),
+  prompt: text("prompt").notNull(),
+  rationale: text("rationale").notNull(),
+  options: jsonb("options").$type<Array<{ id: string; label: string; description?: string }>>().notNull().default([]),
+  affectedTaskIds: jsonb("affected_task_ids").$type<string[]>().notNull().default([]),
+  source: jsonb("source").$type<Record<string, unknown>>().notNull(),
+  status: discoveryQuestionStatus("status").notNull().default("open"),
+  answerOptionId: varchar("answer_option_id", { length: 120 }),
+  answeredBy: uuid("answered_by").references(() => users.id, { onDelete: "set null" }),
+  answeredAt: timestamp("answered_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+}, (t) => [
+  uniqueIndex("discovery_questions_project_key_unique").on(t.tenantId, t.projectId, t.questionKey),
+  index("discovery_questions_open_idx").on(t.tenantId, t.projectId, t.status, t.createdAt)
+]);
+
+export const discoveryDecisions = pgTable("discovery_decisions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  questionId: uuid("question_id").notNull().references(() => discoveryQuestions.id, { onDelete: "cascade" }),
+  optionId: varchar("option_id", { length: 120 }).notNull(),
+  decidedBy: uuid("decided_by").notNull().references(() => users.id),
+  authority: varchar("authority", { length: 20 }).notNull().default("HUMAN"),
+  decisionNote: text("decision_note").notNull().default(""),
+  decidedAt: timestamp("decided_at", { withTimezone: true }).defaultNow().notNull()
+}, (t) => [
+  uniqueIndex("discovery_decisions_question_unique").on(t.questionId),
+  index("discovery_decisions_project_idx").on(t.tenantId, t.projectId, t.decidedAt)
+]);
+
+export const readinessCheckRecords = pgTable("readiness_check_records", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  checkKey: varchar("check_key", { length: 120 }).notNull(),
+  title: varchar("title", { length: 240 }).notNull(),
+  severity: varchar("severity", { length: 20 }).notNull(),
+  status: readinessCheckStatus("status").notNull().default("open"),
+  verifiedBy: varchar("verified_by", { length: 20 }),
+  evidenceRef: text("evidence_ref"),
+  rationale: text("rationale"),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+}, (t) => [
+  uniqueIndex("readiness_checks_project_key_unique").on(t.tenantId, t.projectId, t.checkKey),
+  index("readiness_checks_project_idx").on(t.tenantId, t.projectId, t.severity, t.status)
+]);
