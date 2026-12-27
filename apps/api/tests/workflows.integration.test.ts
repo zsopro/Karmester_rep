@@ -72,6 +72,25 @@ describe.skipIf(!database || !app)("workflow planning and orchestration API", ()
     expect(initialDashboard.json().project.id).toBe(projectId);
     expect(initialDashboard.json().snapshot.totals.tasks).toBe(0);
 
+    const commandCatalog = await app!.inject({
+      method: "GET",
+      url: "/commands?q=workflow",
+      headers: { cookie: cookies }
+    });
+    expect(commandCatalog.statusCode).toBe(200);
+    expect(commandCatalog.json().some((command: { id: string }) => command.id === "workflow.cancel")).toBe(true);
+
+    const commandPreview = await app!.inject({
+      method: "POST",
+      url: "/commands/resolve",
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: { command: "workflow.cancel", projectId }
+    });
+    expect(commandPreview.statusCode).toBe(200);
+    expect(commandPreview.json().allowed).toBe(false);
+    expect(commandPreview.json().executionAvailable).toBe(false);
+    expect(commandPreview.json().reasons).toContain("EXPLICIT_CONFIRMATION_REQUIRED");
+
     const plan = {
       idempotencyKey: `plan-${randomUUID()}`,
       stages: [
