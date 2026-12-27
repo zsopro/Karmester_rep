@@ -63,6 +63,15 @@ describe.skipIf(!database || !app)("workflow planning and orchestration API", ()
     expect(projectResponse.statusCode).toBe(201);
     const projectId = projectResponse.json().id as string;
 
+    const initialDashboard = await app!.inject({
+      method: "GET",
+      url: `/projects/${projectId}/dashboard`,
+      headers: { cookie: cookies }
+    });
+    expect(initialDashboard.statusCode).toBe(200);
+    expect(initialDashboard.json().project.id).toBe(projectId);
+    expect(initialDashboard.json().snapshot.totals.tasks).toBe(0);
+
     const plan = {
       idempotencyKey: `plan-${randomUUID()}`,
       stages: [
@@ -88,6 +97,15 @@ describe.skipIf(!database || !app)("workflow planning and orchestration API", ()
     });
     expect(created.statusCode).toBe(201);
     const runId = created.json().id as string;
+
+    const populatedDashboard = await app!.inject({
+      method: "GET",
+      url: `/projects/${projectId}/dashboard`,
+      headers: { cookie: cookies }
+    });
+    expect(populatedDashboard.statusCode).toBe(200);
+    expect(populatedDashboard.json().snapshot.totals.tasks).toBe(3);
+    expect(populatedDashboard.json().snapshot.functions).toHaveLength(2);
 
     const duplicate = await app!.inject({
       method: "POST",
