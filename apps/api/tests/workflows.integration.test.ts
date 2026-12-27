@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase, tenants, users, workflowTasks, workflowRuns } from "@karmester/database";
 import { createServer } from "../src/server.js";
-import { claimNextTask, completeTask, failTask, heartbeatTask, recoverExpiredLeases } from "../src/workflows/engine.js";
+import { claimNextTask, checkpointAndBlockTask, completeTask, failTask, heartbeatTask, recoverExpiredLeases } from "../src/workflows/engine.js";
 
 const connectionString = process.env.DATABASE_URL;
 const database = connectionString ? createDatabase(connectionString) : undefined;
@@ -304,6 +304,67 @@ describe.skipIf(!database || !app)("workflow planning and orchestration API", ()
       db.select().from(workflowRuns).where(eq(workflowRuns.id, retryRunId)).limit(1)
     );
     expect(failedRun.status).toBe("failed");
+
+    const checkpointPlan = {
+      idempotencyKey: `checkpoint-${randomUUID()}`,
+      stages: [{ key: "checkpoint-stage", name: "Checkpoint Stage", sequence: 1 }],
+      tasks: [{ key: "wait-for-answer", stageKey: "checkpoint-stage", title: "Wait for user decision" }],
+      dependencies: []
+    };
+    const checkpointCreated = await app!.inject({
+      method: "POST", url: `/projects/${projectId}/workflows`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken }, payload: checkpointPlan
+    });
+    expect(checkpointCreated.statusCode).toBe(201);
+    const checkpointRunId = checkpointCreated.json().id as string;
+    const checkpointStarted = await app!.inject({
+      method: "POST", url: `/projects/${projectId}/workflows/${checkpointRunId}/start`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken }
+    });
+    expect(checkpointStarted.statusCode).toBe(202);
+    const checkpointRun = await app!.inject({
+      method: "GET", url: `/projects/${projectId}/workflows/${checkpointRunId}`,
+      headers: { cookie: cookies }
+    });
+    const checkpointTaskId = checkpointRun.json().tasks[0].id as string;
+    const checkpointClaim = await claimNextTask(database!, { tenantId: tenantId!, workerId: "worker-checkpoint" });
+    expect(checkpointClaim?.task.id).toBe(checkpointTaskId);
+
+    const waitingQuestion = await app!.inject({
+      method: "POST", url: `/projects/${projectId}/discovery/questions`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: {
+        questionKey: "checkpoint-user-choice",
+        prompt: "Which option should the agent use?",
+        rationale: "The next operation depends on the user's selection.",
+        options: [{ id: "option-a", label: "Option A" }, { id: "option-b", label: "Option B" }],
+        affectedTaskIds: [checkpointTaskId],
+        source: { kind: "manual", sourceId: "checkpoint-test", capturedAt: new Date().toISOString() }
+      }
+    });
+    expect(waitingQuestion.statusCode).toBe(201);
+    const waitingQuestionId = waitingQuestion.json().id as string;
+    expect(await checkpointAndBlockTask(database!, { tenantId: tenantId!, workerId: "worker-checkpoint" },
+      checkpointTaskId, { step: "awaiting-choice", progress: 0.6 }, `QUESTION:${waitingQuestionId}`)).toBe(true);
+    const blockedTask = await database!.withTenantScope(tenantId!, (db) =>
+      db.select().from(workflowTasks).where(eq(workflowTasks.id, checkpointTaskId)).limit(1)
+    );
+    expect(blockedTask[0]?.status).toBe("blocked");
+    expect(blockedTask[0]?.leaseOwner).toBeNull();
+    expect(blockedTask[0]?.checkpoint).toEqual({ step: "awaiting-choice", progress: 0.6 });
+
+    const answer = await app!.inject({
+      method: "POST",
+      url: `/projects/${projectId}/discovery/questions/${waitingQuestionId}/answer`,
+      headers: { cookie: cookies, "x-csrf-token": session.csrfToken },
+      payload: { optionId: "option-b" }
+    });
+    expect(answer.statusCode).toBe(200);
+    const resumedTask = await claimNextTask(database!, { tenantId: tenantId!, workerId: "worker-checkpoint" });
+    expect(resumedTask?.task.id).toBe(checkpointTaskId);
+    expect(resumedTask?.attemptNumber).toBe(2);
+    expect(resumedTask?.task.checkpoint).toEqual({ step: "awaiting-choice", progress: 0.6 });
+    expect(await completeTask(database!, { tenantId: tenantId!, workerId: "worker-checkpoint" }, checkpointTaskId)).toBe(true);
 
     const invalidCycle = await app!.inject({
       method: "POST",
