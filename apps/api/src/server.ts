@@ -11,6 +11,7 @@ import { repositoryRoutes } from "./repositories/routes.js";
 import { credentialRoutes } from "./security/credential-routes.js";
 import { BrokerBackedGitHubTokenResolver } from "./security/github-token-resolver.js";
 import { agentRoutes } from "./agents/routes.js";
+import { operationsRoutes } from "./operations/routes.js";
 
 export interface CreateServerOptions {
   /** Database is injected so route tests can run without startup side effects. */
