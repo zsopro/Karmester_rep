@@ -72,17 +72,19 @@ export function startAgentWorkerFleetHost(options: AgentWorkerFleetHostOptions):
   );
   let resolveDone: (() => void) | undefined;
   const done = new Promise<void>((resolve) => { resolveDone = resolve; });
-  void fleet.start().catch((error: unknown) => {
-    options.handler;
-    throw error;
-  });
+  const ready = fleet.start();
   return {
+    ready,
     done,
     resize: (workerCount) => fleet.resize(workerCount),
     snapshot: () => fleet.snapshot(),
     async stop() {
-      await fleet.stop();
-      resolveDone?.();
+      try {
+        await ready;
+        await fleet.stop();
+      } finally {
+        resolveDone?.();
+      }
     }
   };
 }
