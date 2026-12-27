@@ -109,6 +109,7 @@ export class AgentFleet {
     };
     entry.done = worker.runLoop(this.options.idlePollMs ?? 1_000).catch((error: unknown) => {
       entry.state = "stopping";
+      this.workers.delete(workerId);
       this.options.onWorkerError?.(workerId, error);
     });
     this.workers.set(workerId, entry);
